@@ -112,12 +112,12 @@ function textoSaldo(s, cor = true) {
   const neg = cor ? 'class="neg"' : '';
   if (s > 0) return `${esc(nome(ele()))} te deve <b ${pos}>${dinheiro(s)}</b>`;
   if (s < 0) return `Você deve a ${esc(nome(ele()))} <b ${neg}>${dinheiro(-s)}</b>`;
-  return 'Tudo quitado ✨';
+  return `<span class="quitado">${catIc('quitado')}<span class="gtext">Tudo quitado</span></span>`;
 }
 function textoSaldoCurto(s) {
   if (s > 0) return `<span class="pos">te devem ${dinheiro(s)}</span>`;
   if (s < 0) return `<span class="neg">você deve ${dinheiro(-s)}</span>`;
-  return 'tudo quitado';
+  return '<span class="cor-tema">tudo quitado</span>';
 }
 
 // ---------------------------------------------------------------- gravação e sincronização
@@ -501,7 +501,7 @@ const TELAS = {
       else { const s = saldo(gid); devedor = s > 0 ? ele() : cfg.me; valor = Math.abs(s); }
       const credor = outro(devedor);
       form = ex ? { ...ex } : { tipo: 'pagamento', grupoId: gid, descricao: 'Pagamento', categoria: 'geral', pagoPor: devedor, divisao: 'total', valor, data: hojeStr(), obs: '' };
-      if (!ex && !valor) return `${topoTela('Quitar contas')}<p class="vazio">Vocês estão quites neste grupo ✨</p>`;
+      if (!ex && !valor) return `${topoTela('Quitar contas')}<p class="vazio"><span class="quitado">${catIc('quitado')}<span class="gtext">Vocês estão quites neste grupo</span></span></p>`;
       return `${topoTela(ex ? 'Pagamento' : 'Quitar contas')}
         <div class="quitar">
           <div class="pq"><div class="avatar redondo neutro">${esc(inicial(nome(devedor)))}</div>${ic('seta', 'mt')}<div class="avatar redondo grad">${esc(inicial(nome(credor)))}</div></div>
