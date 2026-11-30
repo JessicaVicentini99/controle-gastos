@@ -29,7 +29,11 @@ input::placeholder, textarea::placeholder { color: #6c6c7d; }
 input[type="date"] { color-scheme: dark; }
 textarea { resize: vertical; }
 
-svg.i { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+svg.i { width: 22px; height: 22px; fill: currentColor; flex: none; }
+/* ícones das categorias (Phosphor duotone), na cor do tema */
+svg.ci { width: 26px; height: 26px; fill: currentColor; color: color-mix(in srgb, var(--g1) 55%, var(--g2)); flex: none; }
+.cat-btn svg.ci, .cat-op svg.ci { width: 30px; height: 30px; }
+.cat-linha .em svg.ci { width: 24px; height: 24px; display: block; }
 .mt { color: var(--mt); }
 .pos { color: var(--pos); }
 .neg { color: var(--neg); }

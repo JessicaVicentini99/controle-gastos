@@ -11,6 +11,7 @@ Feito em HTML, CSS e JavaScript puro, sem framework e sem etapa de compilação.
 | Arquivo | O que é |
 | --- | --- |
 | `index.html`, `styles.css`, `app.js` | O app |
+| `icones.js` | Desenhos dos ícones ([Phosphor](https://phosphoricons.com), licença MIT): interface no peso regular, categorias no duotone |
 | `manifest.webmanifest`, `sw.js`, `icons/` | O que permite instalar e abrir sem internet |
 | `planilha/Codigo.gs` | O "servidor", que roda dentro da planilha (Google Apps Script) |
 

@@ -43,25 +43,11 @@ function toast(msg) {
 }
 
 // ---------------------------------------------------------------- ícones
-const ICONES = {
-  voltar: '<path d="M15 6l-6 6l6 6"/>',
-  check: '<path d="M5 12l5 5l10-10"/>',
-  mais: '<path d="M12 5v14M5 12h14"/>',
-  x: '<path d="M6 6l12 12M18 6L6 18"/>',
-  direita: '<path d="M9 6l6 6l-6 6"/>',
-  baixo: '<path d="M6 9l6 6l6-6"/>',
-  editar: '<path d="M4 20h4l10.5-10.5a2.83 2.83 0 1 0-4-4L4 16v4"/><path d="M13.5 6.5l4 4"/>',
-  lixo: '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/>',
-  sync: '<path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 5v4h4"/><path d="M4 13a8.1 8.1 0 0 0 15.5 2M20 19v-4h-4"/>',
-  ajustes: '<path d="M10.3 4.3c.4-1.8 2.9-1.8 3.4 0a1.7 1.7 0 0 0 2.6 1.1c1.5-.9 3.3.8 2.4 2.4a1.7 1.7 0 0 0 1 2.5c1.8.4 1.8 2.9 0 3.4a1.7 1.7 0 0 0-1 2.6c.9 1.5-.8 3.3-2.4 2.4a1.7 1.7 0 0 0-2.6 1c-.4 1.8-2.9 1.8-3.4 0a1.7 1.7 0 0 0-2.6-1c-1.5.9-3.3-.8-2.4-2.4a1.7 1.7 0 0 0-1-2.6c-1.8-.4-1.8-2.9 0-3.4a1.7 1.7 0 0 0 1-2.5c-.9-1.6.8-3.3 2.4-2.4a1.7 1.7 0 0 0 2.6-1.1z"/><circle cx="12" cy="12" r="3"/>',
-  grupos: '<circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 3.1a4 4 0 0 1 0 7.8M21 21v-2a4 4 0 0 0-3-3.9"/>',
-  sino: '<path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3H4a4 4 0 0 0 2-3v-3a7 7 0 0 1 4-6"/><path d="M9 17v1a3 3 0 0 0 6 0v-1"/>',
-  grafico: '<path d="M10 3.2A9 9 0 1 0 20.8 14a1 1 0 0 0-1-1H13a2 2 0 0 1-2-2V4a.9.9 0 0 0-1-.8"/><path d="M15 3.5A9 9 0 0 1 20.5 9H16a1 1 0 0 1-1-1V3.5"/>',
-  recibo: '<path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-3-2l-2 2l-2-2l-2 2l-2-2l-3 2"/><path d="M9 7h6M9 11h6M9 15h4"/>',
-  seta: '<path d="M5 12h14M13 18l6-6M13 6l6 6"/>',
-  compartilhar: '<circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.7 10.7l6.6-3.4M8.7 13.3l6.6 3.4"/>',
-};
-const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONES[n] || ''}</svg>`;
+// desenhos em icones.js (Phosphor): UI no peso regular, categorias no duotone
+// (se icones.js ainda não carregou, por um index.html antigo em cache, o app funciona sem os desenhos)
+const temIcones = typeof ICONES_UI !== 'undefined';
+const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 256 256" aria-hidden="true">${temIcones ? ICONES_UI[n] || '' : ''}</svg>`;
+const catIc = id => `<svg class="ci" viewBox="0 0 256 256" aria-hidden="true">${temIcones ? ICONES_CAT[id] || ICONES_CAT.geral : ''}</svg>`;
 
 // ---------------------------------------------------------------- temas e categorias
 const TEMAS = {
@@ -79,15 +65,15 @@ function aplicarTema() {
 }
 
 const CATEGORIAS = [
-  { grupo: 'Comidas e bebidas', itens: [['restaurante', 'Restaurante', '🍽️'], ['mercado', 'Mercado', '🛒'], ['lanche', 'Lanche e café', '☕'], ['delivery', 'Delivery', '🛵'], ['bebidas', 'Bebidas', '🍷'], ['comida-outros', 'Outros', '🍴']] },
-  { grupo: 'Casa', itens: [['aluguel', 'Aluguel', '🏠'], ['contas', 'Água, luz e gás', '💡'], ['internet', 'Internet e celular', '📶'], ['manutencao', 'Manutenção', '🛠️'], ['moveis', 'Móveis e eletrônicos', '🛋️'], ['limpeza', 'Limpeza', '🧽'], ['pets', 'Pets', '🐾'], ['casa-outros', 'Outros', '🏡']] },
-  { grupo: 'Lazer', itens: [['cinema', 'Filmes e séries', '🎬'], ['jogos', 'Jogos', '🎮'], ['musica', 'Música e shows', '🎵'], ['passeios', 'Passeios', '🎡'], ['esportes', 'Esportes', '⚽'], ['lazer-outros', 'Outros', '🎉']] },
-  { grupo: 'Transporte', itens: [['uber', 'Uber e táxi', '🚕'], ['combustivel', 'Combustível', '⛽'], ['estacionamento', 'Estacionamento', '🅿️'], ['onibus', 'Ônibus e metrô', '🚌'], ['aviao', 'Avião', '✈️'], ['hotel', 'Hotel', '🏨'], ['carro', 'Carro', '🚗']] },
-  { grupo: 'Vida', itens: [['saude', 'Saúde e farmácia', '💊'], ['presentes', 'Presentes', '🎁'], ['roupas', 'Roupas', '👕'], ['beleza', 'Beleza', '💅'], ['educacao', 'Educação', '📚'], ['vida-outros', 'Outros', '✨']] },
-  { grupo: 'Sem categoria', itens: [['geral', 'Geral', '🧾']] },
+  { grupo: 'Comidas e bebidas', itens: [['restaurante', 'Restaurante'], ['mercado', 'Mercado'], ['lanche', 'Lanche e café'], ['delivery', 'Delivery'], ['bebidas', 'Bebidas'], ['comida-outros', 'Outros']] },
+  { grupo: 'Casa', itens: [['aluguel', 'Aluguel'], ['contas', 'Água, luz e gás'], ['internet', 'Internet e celular'], ['manutencao', 'Manutenção'], ['moveis', 'Móveis e eletrônicos'], ['limpeza', 'Limpeza'], ['pets', 'Pets'], ['casa-outros', 'Outros']] },
+  { grupo: 'Lazer', itens: [['cinema', 'Filmes e séries'], ['jogos', 'Jogos'], ['musica', 'Música e shows'], ['passeios', 'Passeios'], ['esportes', 'Esportes'], ['lazer-outros', 'Outros']] },
+  { grupo: 'Transporte', itens: [['uber', 'Uber e táxi'], ['combustivel', 'Combustível'], ['estacionamento', 'Estacionamento'], ['onibus', 'Ônibus e metrô'], ['aviao', 'Avião'], ['hotel', 'Hotel'], ['carro', 'Carro']] },
+  { grupo: 'Vida', itens: [['saude', 'Saúde e farmácia'], ['presentes', 'Presentes'], ['roupas', 'Roupas'], ['beleza', 'Beleza'], ['educacao', 'Educação'], ['vida-outros', 'Outros']] },
+  { grupo: 'Sem categoria', itens: [['geral', 'Geral']] },
 ];
 const CAT = {};
-CATEGORIAS.forEach(g => g.itens.forEach(([id, nome, em]) => { CAT[id] = { id, nome, em }; }));
+CATEGORIAS.forEach(g => g.itens.forEach(([id, nome]) => { CAT[id] = { id, nome, em: catIc(id) }; }));
 const cat = id => CAT[id] || CAT.geral;
 
 // ---------------------------------------------------------------- estado
@@ -298,7 +284,7 @@ function temNovidade() {
   return [...dados.despesas, ...dados.grupos].some(r => r.atualizadoPor && r.atualizadoPor !== cfg.me && String(r.atualizadoEm) > visto);
 }
 function nav(atual) {
-  const abas = [['inicio', 'Grupos', 'grupos'], ['atividade', 'Atividade', 'sino'], ['resumo', 'Resumo', 'grafico']];
+  const abas = [['inicio', 'Grupos'], ['atividade', 'Atividade'], ['resumo', 'Resumo']];
   const novo = atual !== 'atividade' && temNovidade();
   return `<nav class="nav"><div class="nav-in">${abas.map(([n, rot, i]) =>
     `<button data-acao="aba" data-aba="${n}" class="${atual === n ? 'on' : ''}">${ic(i)}${n === 'atividade' && novo ? '<span class="ponto"></span>' : ''}<span>${rot}</span></button>`).join('')}</div></nav>`;
@@ -309,7 +295,7 @@ function itemDespesa(d) {
   const data = `<div class="item-data">${MESES[+m - 1]}<b>${+dd}</b></div>`;
   if (d.tipo === 'pagamento') {
     const cred = outro(d.pagoPor);
-    return `<button class="item" data-acao="abrir" data-id="${d.id}">${data}<div class="item-ic">💸</div>
+    return `<button class="item" data-acao="abrir" data-id="${d.id}">${data}<div class="item-ic">${catIc('pagamento')}</div>
       <div class="item-txt"><div class="item-tit">${esc(quem(d.pagoPor))} pagou ${cred === cfg.me ? 'você' : esc(nome(cred))}</div><div class="item-sub">Pagamento</div></div>
       <div class="item-val mt">acerto<b style="color:var(--tx)">${dinheiro(d.valor)}</b></div></button>`;
   }
@@ -551,13 +537,13 @@ const TELAS = {
         const selo = `<span class="ativ-quem ${r.atualizadoPor === cfg.me ? 'grad' : 'selo-outro'}">${esc(inicial(nome(r.atualizadoPor)))}</span>`;
         let icone, texto, sub = '';
         if (t === 'g') {
-          icone = '👥';
+          icone = catIc('grupo');
           texto = `${autor} ${r.apagado ? 'excluiu' : r.criadoEm === r.atualizadoEm ? 'criou' : 'alterou'} o grupo “<b>${esc(r.nome)}</b>”.`;
         } else {
           const g = grupoPorId(r.grupoId);
           const emGrupo = `em “${esc(g ? g.nome : '?')}”`;
           if (r.tipo === 'pagamento') {
-            icone = '💸';
+            icone = catIc('pagamento');
             texto = `${autor} ${r.apagado ? 'excluiu um pagamento' : verbo === 'adicionou' ? 'registrou um pagamento' : 'alterou um pagamento'} ${emGrupo}.`;
             sub = `${esc(quem(r.pagoPor))} pagou ${outro(r.pagoPor) === cfg.me ? 'você' : esc(nome(outro(r.pagoPor)))} ${dinheiro(r.valor)}`;
           } else {
@@ -819,12 +805,12 @@ const ACOES = {
     fecharSheet();
   },
   escolherCategoria() {
-    abrirSheet('Categoria', CATEGORIAS.map(g => `<div class="rot">${g.grupo}</div><div class="grade-cat">${g.itens.map(([id, n, em]) =>
-      `<button class="cat-op ${form.categoria === id ? 'on' : ''}" data-acao="pegarCategoria" data-id="${id}"><span>${em}</span>${esc(n)}</button>`).join('')}</div>`).join(''));
+    abrirSheet('Categoria', CATEGORIAS.map(g => `<div class="rot">${g.grupo}</div><div class="grade-cat">${g.itens.map(([id, n]) =>
+      `<button class="cat-op ${form.categoria === id ? 'on' : ''}" data-acao="pegarCategoria" data-id="${id}">${catIc(id)}${esc(n)}</button>`).join('')}</div>`).join(''));
   },
   pegarCategoria(d) {
     form.categoria = d.id;
-    $('#f-cat').textContent = cat(d.id).em;
+    $('#f-cat').innerHTML = cat(d.id).em;
     $('#f-cat-nome').textContent = cat(d.id).nome;
     fecharSheet();
   },
