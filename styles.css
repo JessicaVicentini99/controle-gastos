@@ -97,7 +97,8 @@ svg.ci { width: 26px; height: 26px; fill: currentColor; color: color-mix(in srgb
 .pills:empty { display: none; }
 .saldo-grupo { padding: 10px 18px 4px; font-size: 17px; }
 .saldo-grupo b { display: block; font-size: 26px; font-weight: 700; }
-.pill { display: inline-block; background: rgba(0, 0, 0, .2); color: var(--on-grad); border-radius: 22px; padding: 9px 18px; font-weight: 600; font-size: 14px; }
+.pill { display: inline-flex; align-items: center; gap: 7px; background: rgba(0, 0, 0, .2); color: var(--on-grad); border-radius: 22px; padding: 9px 18px; font-weight: 600; font-size: 14px; }
+.pill svg.i { width: 18px; height: 18px; }
 .pill:active { background: rgba(0, 0, 0, .32); }
 .mes { padding: 16px 18px 6px; font-size: 13px; color: var(--mt); }
 .item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; text-align: left; }
@@ -140,8 +141,8 @@ svg.ci { width: 26px; height: 26px; fill: currentColor; color: color-mix(in srgb
 .info-serie { display: flex; align-items: center; gap: 10px; background: var(--s2); border-radius: 14px; padding: 13px 14px; color: var(--tx); font-size: 15px; }
 .info-serie svg.i { color: var(--g1); }
 .item-sub svg.i { width: 13px; height: 13px; vertical-align: -2px; margin-right: 3px; }
-.dupla { display: flex; gap: 8px; }
-.dupla input { width: 80px; flex: none; text-align: center; }
+.a-cada { display: flex; gap: 8px; }
+.a-cada input { width: 80px; flex: none; text-align: center; }
 .radio { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--tx); min-height: 48px; }
 .radio input[type="radio"] { width: 20px; height: 20px; flex: none; accent-color: var(--g1); padding: 0; }
 .radio input:not([type="radio"]) { width: auto; flex: 1; padding: 10px 12px; }
@@ -215,6 +216,9 @@ svg.ci { width: 26px; height: 26px; fill: currentColor; color: color-mix(in srgb
 .dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .escolha { padding: 13px; border-radius: 14px; background: var(--s2); font-weight: 600; border: 1.5px solid transparent; }
 .escolha.on { border-color: var(--g1); }
+.escolha.com-ic { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.escolha.com-ic svg.i { width: 20px; height: 20px; color: var(--mt); }
+.escolha.com-ic.on svg.i { color: var(--g1); }
 .url { font-size: 12px; color: var(--mt); word-break: break-all; }
 
 /* boas-vindas */
@@ -247,3 +251,106 @@ svg.ci { width: 26px; height: 26px; fill: currentColor; color: color-mix(in srgb
 #toast { position: fixed; left: 50%; bottom: calc(150px + var(--safe-b)); transform: translate(-50%, 20px); background: #2C2C36; color: var(--tx); padding: 11px 18px; border-radius: 14px; font-size: 14px; opacity: 0; pointer-events: none; transition: .2s; z-index: 40; max-width: 90vw; text-align: center; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 .campo .btn { color: var(--tx); }
+
+/* ---------- estilo "Vidro e brilho" (Ajustes → Estilo): só vale com html.glass */
+html.glass {
+  --s1: rgba(255, 255, 255, .055);
+  --s2: rgba(255, 255, 255, .085);
+  --s3: rgba(255, 255, 255, .13);
+  --borda-vidro: rgba(255, 255, 255, .08);
+  --brilho: color-mix(in srgb, var(--g1) 55%, transparent);
+}
+html.glass { background: #0E0D14; }
+.glass body { background: transparent; }
+/* manchas de luz na cor do tema, paradas atrás de tudo */
+.glass body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(circle at 88% 8%, color-mix(in srgb, var(--g1) 38%, transparent), transparent 38%),
+    radial-gradient(circle at 6% 55%, color-mix(in srgb, var(--g2) 26%, transparent), transparent 42%),
+    radial-gradient(circle at 80% 95%, color-mix(in srgb, var(--g1) 22%, transparent), transparent 40%);
+}
+.glass .card-grupo, .glass .card-graf, .glass .bloco, .glass .faixa-demo, .glass .metrica, .glass .opcao, .glass .linha-op.on, .glass .campo-btn, .glass .info-serie {
+  border: 1px solid var(--borda-vidro);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+}
+.glass .topbar { background: rgba(14, 13, 20, .55); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+.glass .nav { background: rgba(20, 19, 28, .6); border-top: 1px solid var(--borda-vidro); backdrop-filter: blur(22px) saturate(1.4); -webkit-backdrop-filter: blur(22px) saturate(1.4); }
+.glass .sheet { background: rgba(28, 27, 38, .78); border: 1px solid var(--borda-vidro); border-bottom: 0; backdrop-filter: blur(26px) saturate(1.3); -webkit-backdrop-filter: blur(26px) saturate(1.3); }
+.glass input, .glass textarea, .glass select { border-color: var(--borda-vidro); }
+.glass input:focus, .glass textarea:focus, .glass select:focus { box-shadow: 0 0 0 4px color-mix(in srgb, var(--g1) 18%, transparent); }
+
+/* brilho no que é colorido */
+.glass .grad { box-shadow: 0 8px 24px -6px var(--brilho); }
+.glass .hero { box-shadow: 0 14px 40px -12px var(--brilho), inset 0 1px 0 rgba(255, 255, 255, .25); }
+.glass .fab { box-shadow: 0 10px 30px -6px var(--brilho), inset 0 1px 0 rgba(255, 255, 255, .25); }
+.glass .btn.grad { box-shadow: 0 10px 26px -8px var(--brilho), inset 0 1px 0 rgba(255, 255, 255, .22); }
+.glass .pill { background: rgba(255, 255, 255, .18); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.glass .nav .ponto { box-shadow: 0 0 10px var(--g1); }
+
+/* aba ativa: pílula em degradê com brilho */
+.glass .nav button svg.i { width: 50px; height: 30px; padding: 4px 13px; border-radius: 15px; transition: background .2s, box-shadow .2s; }
+.glass .nav button.on svg.i { background: var(--grad); color: var(--on-grad); box-shadow: 0 6px 18px -4px var(--brilho); }
+.glass .nav button.on { color: var(--tx); }
+.glass svg.ci { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--g1) 35%, transparent)); }
+
+/* ---------- modo claro (Ajustes → Modo): só vale com html.claro */
+html.claro {
+  /* fundo levemente tingido com a cor do tema, texto roxo bem escuro */
+  --bg: color-mix(in srgb, var(--g1) 7%, #FCF8F8);
+  --s1: #FFFFFF;
+  --s2: color-mix(in srgb, var(--g1) 6%, #F5F2F5);
+  --s3: color-mix(in srgb, var(--g1) 12%, #E9E4EA);
+  --tx: #3A2D4A;
+  --mt: #9A8FA8;
+  --pos: #0B9467;
+  --neg: #DC4E36;
+  --perigo: #D23F3F;
+}
+html.claro, .claro body { background: var(--bg); }
+.claro input[type="date"] { color-scheme: light; }
+.claro input::placeholder, .claro textarea::placeholder { color: #A3A0AF; }
+.claro .nav { background: #FFFFFF; border-top-color: #E6E4EC; }
+.claro .fab { box-shadow: 0 8px 22px -4px rgba(40, 20, 60, .28); }
+.claro #toast { background: #2A2833; color: #fff; }
+.claro .aviso { color: #8A5A00; background: #FFF3D6; }
+.claro .btn.perigo { border-color: #F1C7C7; }
+.claro .sheet-fundo { background: rgba(20, 15, 35, .35); }
+.claro .card-grupo, .claro .bloco, .claro .card-graf, .claro .metrica, .claro .faixa-demo {
+  box-shadow: 0 1px 2px rgba(30, 20, 50, .05), 0 4px 14px -6px rgba(30, 20, 50, .10);
+}
+
+/* claro + vidro: bolhas grandes de cor no fundo e vidro branco por cima */
+html.glass.claro {
+  --s1: rgba(255, 255, 255, .5);
+  --s2: rgba(255, 255, 255, .65);
+  --s3: rgba(255, 255, 255, .85);
+  --borda-vidro: rgba(255, 255, 255, .85);
+  --brilho: color-mix(in srgb, var(--g1) 45%, transparent);
+  background: color-mix(in srgb, var(--g1) 8%, #FDF6F3);
+}
+.glass.claro body { background: transparent; }
+.glass.claro body::before {
+  background:
+    radial-gradient(circle at 104% -2%, color-mix(in srgb, var(--g2) 70%, transparent) 0 21%, color-mix(in srgb, var(--g2) 30%, transparent) 25%, transparent 31%),
+    radial-gradient(circle at -6% 96%, color-mix(in srgb, var(--g1) 62%, transparent) 0 22%, color-mix(in srgb, var(--g1) 25%, transparent) 26%, transparent 32%),
+    radial-gradient(circle at 108% 64%, color-mix(in srgb, var(--g1) 45%, transparent) 0 11%, transparent 16%),
+    radial-gradient(circle at 6% 30%, color-mix(in srgb, var(--g2) 40%, transparent) 0 5%, transparent 8%);
+}
+.glass.claro .topbar { background: rgba(255, 252, 252, .45); }
+.glass.claro .nav { background: rgba(255, 255, 255, .5); border-top-color: var(--borda-vidro); }
+.glass.claro .sheet { background: rgba(255, 255, 255, .72); }
+.glass.claro .card-grupo, .glass.claro .bloco, .glass.claro .card-graf, .glass.claro .metrica, .glass.claro .faixa-demo, .glass.claro .opcao {
+  border: 1.5px solid var(--borda-vidro);
+  backdrop-filter: blur(24px) saturate(1.2); -webkit-backdrop-filter: blur(24px) saturate(1.2);
+  box-shadow: 0 10px 30px -14px rgba(120, 40, 80, .18);
+}
+.glass.claro .item-ic, .glass.claro .cat-btn { background: rgba(255, 255, 255, .6); box-shadow: 0 4px 12px -6px rgba(120, 40, 80, .15); }
+/* aba ativa: bolinha de luz atrás do ícone, como na referência */
+.glass.claro .nav button svg.i { width: 46px; height: 46px; padding: 11px; border-radius: 50%; margin: -8px 0 -6px; }
+.glass.claro .nav button.on svg.i {
+  color: #fff;
+  background: radial-gradient(circle, var(--g1) 0 38%, color-mix(in srgb, var(--g1) 40%, transparent) 52%, transparent 70%);
+  box-shadow: none;
+}
+.glass.claro .nav button.on { color: var(--g1); }

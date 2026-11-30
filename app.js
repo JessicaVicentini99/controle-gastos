@@ -68,6 +68,13 @@ function aplicarTema() {
   const t = TEMAS[cfg.tema] || TEMAS.rosa;
   document.documentElement.style.setProperty('--g1', t[1]);
   document.documentElement.style.setProperty('--g2', t[2]);
+  document.documentElement.classList.toggle('glass', cfg.estilo === 'glass');
+  const claro = cfg.modo === 'claro';
+  document.documentElement.classList.toggle('claro', claro);
+  // cor da barra do Android e dos controles nativos
+  const meta = (n, v) => { const m = document.querySelector(`meta[name="${n}"]`); if (m) m.content = v; };
+  meta('theme-color', claro ? '#F4F3F8' : '#111115');
+  meta('color-scheme', claro ? 'light' : 'dark');
   // degradê claro: texto escuro por cima
   document.documentElement.style.setProperty('--on-grad', t[3] === 'claro' ? '#17171D' : '#fff');
 }
@@ -557,8 +564,8 @@ const TELAS = {
           <button class="icon-btn claro" data-acao="editarGrupo" data-id="${id}" aria-label="Editar grupo">${ic('editar')}</button></div>
           <h1 class="hero-nome">${esc(g.nome)}</h1>
           <div class="pills">
-            ${s !== 0 ? `<button class="pill" data-acao="ir" data-tela="quitar" data-grupo="${id}">Quitar contas</button>` : ''}
-            ${gastos.length ? `<button class="pill" data-acao="vistaGrupo" data-grupo="${id}" aria-pressed="${relatorio}">${relatorio ? 'Gastos' : 'Relatórios'}</button>` : ''}
+            ${s !== 0 ? `<button class="pill" data-acao="ir" data-tela="quitar" data-grupo="${id}">${ic('quitar')}Quitar contas</button>` : ''}
+            ${gastos.length ? `<button class="pill" data-acao="vistaGrupo" data-grupo="${id}" aria-pressed="${relatorio}">${relatorio ? ic('lista') + 'Gastos' : ic('grafico') + 'Relatórios'}</button>` : ''}
           </div>
         </div>
         <div class="saldo-grupo">${textoSaldo(s)}</div>
@@ -726,6 +733,10 @@ const TELAS = {
            <p>O link já leva o endereço e a chave secreta. Mande só para ${esc(nome(ele()))}.</p>
            <button class="btn perigo" data-acao="desconectar">Desconectar este celular</button>`;
       return `${topoTela('Ajustes')}
+        <div class="bloco"><h2>Modo</h2><div class="dupla">
+          ${[['escuro', 'Escuro'], ['claro', 'Claro']].map(([k, n]) => `<button class="escolha com-ic ${(cfg.modo || 'escuro') === k ? 'on' : ''}" data-acao="modo" data-m="${k}">${ic('modo-' + k)}${n}</button>`).join('')}</div></div>
+        <div class="bloco"><h2>Estilo</h2><div class="dupla">
+          ${[['normal', 'Normal'], ['glass', 'Vidro e brilho']].map(([k, n]) => `<button class="escolha com-ic ${(cfg.estilo || 'normal') === k ? 'on' : ''}" data-acao="estilo" data-e="${k}">${ic('estilo-' + k)}${n}</button>`).join('')}</div></div>
         <div class="bloco"><h2>Cor do app</h2><div class="temas">${temas}</div></div>
         <div class="bloco"><h2>Este celular é de</h2><div class="dupla">
           ${['A', 'B'].map(p => `<button class="escolha ${cfg.me === p ? 'on' : ''}" data-acao="souEu" data-p="${p}">${esc(nome(p))}</button>`).join('')}</div></div>
@@ -787,7 +798,7 @@ function formRepeticaoPersonalizada() {
   const unid = [['dia', 'dias'], ['semana', 'semanas'], ['mes', 'meses'], ['ano', 'anos']];
   const marca = t => (r.fim.tipo === t ? 'checked' : '');
   return `<div class="rot">Repetir a cada</div>
-    <div class="dupla"><input id="r-n" inputmode="numeric" value="${r.intervalo}" aria-label="Intervalo">
+    <div class="a-cada"><input id="r-n" inputmode="numeric" value="${r.intervalo}" aria-label="Intervalo">
       <select id="r-freq" aria-label="Unidade">${unid.map(([v, n]) => `<option value="${v}" ${r.freq === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
     <div class="rot">Termina</div>
     <label class="radio"><input type="radio" name="r-fim" value="nunca" ${marca('nunca')}> Nunca</label>
@@ -1104,6 +1115,8 @@ const ACOES = {
 
   // ajustes
   tema(d) { cfg.tema = d.t; persistir(); aplicarTema(); render(); },
+  estilo(d) { cfg.estilo = d.e; persistir(); aplicarTema(); render(); },
+  modo(d) { cfg.modo = d.m; persistir(); aplicarTema(); render(); },
   souEu(d) { cfg.me = d.p; persistir(); render(); toast(`Este celular agora é de ${nome(d.p)}`); },
   salvarNomes() {
     const a = $('#n-a').value.trim(), b = $('#n-b').value.trim();
