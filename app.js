@@ -1,5 +1,5 @@
 'use strict';
-/* Controle Gastos — app para dividir gastos entre duas pessoas.
+/* Conta Gastos — app para dividir gastos entre duas pessoas.
    Os dados ficam numa planilha do Google (via Apps Script) e uma cópia fica no celular. */
 
 const VERSAO = '1.0.0';
@@ -489,8 +489,8 @@ const TELAS = {
         <p>Assim o app sabe quando é "você" e quando é a outra pessoa.</p>
         ${['A', 'B'].map(p => `<button class="grande-escolha" data-acao="souEuSetup" data-p="${p}"><span class="avatar redondo grad">${esc(inicial(nome(p)))}</span>${esc(nome(p))}</button>`).join('')}</div>`;
       return `<div class="boas">
-        <div class="logo grad">R$</div>
-        <h1>Controle Gastos</h1>
+        <img class="logo" src="icons/carteira-512.png" alt="">
+        <h1>Conta Gastos</h1>
         <p>Lancem os gastos que vocês dividem e vejam na hora quem deve quanto. Os dados ficam numa planilha do Google de vocês.</p>
         <button class="btn grad" data-acao="etapa" data-etapa="conectar">Conectar à planilha</button>
         <button class="btn sec" data-acao="demo">Testar sem planilha</button></div>`;
@@ -506,7 +506,7 @@ const TELAS = {
           <div class="avatar grad">${esc(inicial(g.nome))}</div>
           <div class="cg-txt"><div class="cg-nome">${esc(g.nome)}</div><div class="cg-saldo">${textoSaldoCurto(saldo(g.id))}</div></div>
           ${ic('direita', 'mt')}</button>`).join('');
-      return `${topoRaiz('Controle Gastos')}
+      return `${topoRaiz('Conta Gastos')}
         ${gs.length ? `<section class="saldo-geral"><div class="rot">Saldo geral</div><div class="saldo-grande">${textoSaldo(saldo(null))}</div></section>` : ''}
         <div class="lista-grupos">${lista}</div>
         ${gs.length ? '' : '<p class="vazio">Crie o primeiro grupo para começar. Pode ser "Casa", "Rolês", "Viagem pra praia"…</p>'}
@@ -726,7 +726,7 @@ const TELAS = {
           <input id="n-b" value="${esc(dados.pessoas.B)}" maxlength="30" aria-label="Nome da pessoa 2">
           <button class="btn sec" data-acao="salvarNomes">Salvar nomes</button></div>
         <div class="bloco"><h2>Planilha</h2>${conexao}</div>
-        <p class="vazio" style="padding:8px">Controle Gastos ${VERSAO}</p>`;
+        <p class="vazio" style="padding:8px">Conta Gastos ${VERSAO}</p>`;
     },
   },
 };
@@ -1108,7 +1108,7 @@ const ACOES = {
     const cod = btoa(unescape(encodeURIComponent(JSON.stringify({ u: cfg.url, c: cfg.chave }))));
     const link = `${location.origin}${location.pathname}#cfg=${cod}`;
     if (navigator.share) {
-      try { await navigator.share({ title: 'Controle Gastos', text: 'Abre esse link no Chrome do seu celular pra conectar o app:', url: link }); } catch { /* cancelado */ }
+      try { await navigator.share({ title: 'Conta Gastos', text: 'Abre esse link no Chrome do seu celular pra conectar o app:', url: link }); } catch { /* cancelado */ }
     } else {
       try { await navigator.clipboard.writeText(link); toast('Link copiado'); }
       catch { abrirSheet('Link de configuração', `<p class="msg">Copie e mande para ${esc(nome(ele()))}:</p><textarea rows="4" readonly>${esc(link)}</textarea>`); }

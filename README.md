@@ -1,4 +1,4 @@
-# Controle Gastos
+# Conta Gastos
 
 App para duas pessoas dividirem gastos (tipo Splitwise), instalável no Android pelo Chrome.
 Os dados ficam numa planilha do Google de vocês. Cada celular guarda uma cópia e funciona sem internet:

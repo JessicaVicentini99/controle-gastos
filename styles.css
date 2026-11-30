@@ -217,7 +217,7 @@ svg.ci { width: 26px; height: 26px; fill: currentColor; color: color-mix(in srgb
 
 /* boas-vindas */
 .boas { padding: 48px 22px 24px; display: flex; flex-direction: column; gap: 14px; }
-.logo { width: 84px; height: 84px; border-radius: 26px; display: grid; place-items: center; font-size: 30px; font-weight: 800; margin-bottom: 8px; }
+.logo { width: 96px; height: 96px; display: block; margin-bottom: 8px; }
 .boas h1 { font-size: 28px; margin: 0; }
 .boas p { color: var(--mt); margin: 0 0 8px; }
 .link { color: var(--mt); text-decoration: underline; padding: 8px; align-self: center; font-size: 14px; }

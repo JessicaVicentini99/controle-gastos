@@ -1,5 +1,5 @@
 /**
- * Controle Gastos — "servidor" que fica dentro da planilha do Google.
+ * Conta Gastos — "servidor" que fica dentro da planilha do Google.
  *
  * Como instalar (uma vez só):
  *  1. Na planilha: Extensões > Apps Script. Apague o que estiver lá e cole este arquivo inteiro.
@@ -42,7 +42,7 @@ function trocarChave() {
 }
 
 function doGet() {
-  return saida({ ok: true, app: 'Controle Gastos', versao: VERSAO_SCRIPT });
+  return saida({ ok: true, app: 'Conta Gastos', versao: VERSAO_SCRIPT });
 }
 
 function doPost(e) {
