@@ -357,7 +357,17 @@ function cartaoGrafico(pts, selYm, acao, extra = '') {
     <div class="cgf-sel">${mesLongo(selYm)}: <b>${dinheiro(sel ? sel[1] : 0)}</b></div>
     ${graficoMeses(pts, selYm, acao, extra)}</section>`;
 }
+// total por categoria, maior primeiro (ds = gastos já filtrados, sem pagamentos)
+function barrasCategoria(ds) {
+  const porCat = {};
+  ds.forEach(d => { porCat[d.categoria] = (porCat[d.categoria] || 0) + d.valor; });
+  const cats = Object.entries(porCat).sort((a, b) => b[1] - a[1]);
+  const max = cats.length ? cats[0][1] : 1;
+  return `<div class="cats">${cats.map(([c, v]) => `<div class="cat-linha"><span class="em">${cat(c).em}</span><span class="nm">${esc(cat(c).nome)}</span><span class="vl">${dinheiro(v)}</span>
+    <span class="barra"><i style="width:${Math.max(3, Math.round(v / max * 100))}%"></i></span></div>`).join('') || '<p class="vazio">Nenhum gasto neste mês.</p>'}</div>`;
+}
 const grupoMes = {};          // mês selecionado no gráfico de cada grupo
+const grupoVista = {};        // 'gastos' (lista) ou 'relatorio' (gráficos), por grupo
 
 // ---------------------------------------------------------------- telas
 let form = null;              // formulário aberto (despesa ou pagamento)
@@ -431,24 +441,29 @@ const TELAS = {
       }).join('');
       // gráfico do grupo: últimos 6 meses até hoje; se o grupo não teve gastos nesse período
       // (uma viagem antiga, por exemplo), a janela termina no último mês com gasto
-      let grafico = '';
       const gastos = lista.filter(d => d.tipo !== 'pagamento');
-      if (gastos.length) {
+      const relatorio = grupoVista[id] === 'relatorio' && gastos.length > 0;
+      let conteudo = itens || '<p class="vazio">Nenhuma despesa ainda. Toque em "Adicionar despesa".</p>';
+      if (relatorio) {
         const ultimo = gastos[0].data.slice(0, 7);
         const recente = mesesAte(ymHoje()).some(m => gastos.some(d => d.data.startsWith(m)));
         const meses = mesesAte(recente ? ymHoje() : ultimo);
         if (!meses.includes(grupoMes[id])) grupoMes[id] = recente ? ymHoje() : ultimo;
-        grafico = cartaoGrafico(totaisPorMes(gastos, meses), grupoMes[id], 'mesGrupo', `data-grupo="${id}"`);
+        const doMes = gastos.filter(d => d.data.startsWith(grupoMes[id]));
+        conteudo = cartaoGrafico(totaisPorMes(gastos, meses), grupoMes[id], 'mesGrupo', `data-grupo="${id}"`)
+          + `<div class="secao-tit">Por categoria · ${mesLongo(grupoMes[id])}</div>${barrasCategoria(doMes)}`;
       }
       return `<div class="hero grad">
           <div class="hero-top"><button class="icon-btn claro" data-acao="voltar" aria-label="Voltar">${ic('voltar')}</button>
           <button class="icon-btn claro" data-acao="editarGrupo" data-id="${id}" aria-label="Editar grupo">${ic('editar')}</button></div>
           <h1 class="hero-nome">${esc(g.nome)}</h1>
-          <div class="hero-saldo">${textoSaldo(s, false)}</div>
-          ${s !== 0 ? `<button class="pill" data-acao="ir" data-tela="quitar" data-grupo="${id}">Quitar contas</button>` : ''}
+          <div class="pills">
+            ${s !== 0 ? `<button class="pill" data-acao="ir" data-tela="quitar" data-grupo="${id}">Quitar contas</button>` : ''}
+            ${gastos.length ? `<button class="pill" data-acao="vistaGrupo" data-grupo="${id}" aria-pressed="${relatorio}">${relatorio ? 'Gastos' : 'Relatórios'}</button>` : ''}
+          </div>
         </div>
-        ${grafico}
-        ${itens || '<p class="vazio">Nenhuma despesa ainda. Toque em "Adicionar despesa".</p>'}
+        <div class="saldo-grupo">${textoSaldo(s)}</div>
+        ${conteudo}
         <button class="fab grad baixo" data-acao="novaDespesa" data-grupo="${id}">${ic('recibo')}<span>Adicionar despesa</span></button>`;
     },
   },
@@ -571,10 +586,6 @@ const TELAS = {
       const ds = despesasAtivas().filter(d => d.tipo !== 'pagamento' && d.data.startsWith(resumo.mes) && (resumo.grupo === 'todos' || d.grupoId === resumo.grupo));
       const soma = f => ds.reduce((t, d) => t + f(d), 0);
       const total = soma(d => d.valor);
-      const porCat = {};
-      ds.forEach(d => { porCat[d.categoria] = (porCat[d.categoria] || 0) + d.valor; });
-      const cats = Object.entries(porCat).sort((a, b) => b[1] - a[1]);
-      const max = cats.length ? cats[0][1] : 1;
       // gráfico: últimos 6 meses até hoje; se o mês escolhido estiver fora, a janela vai até ele
       const fim = mesesAte(ymHoje()).includes(resumo.mes) ? ymHoje() : resumo.mes;
       const doFiltro = despesasAtivas().filter(d => resumo.grupo === 'todos' || d.grupoId === resumo.grupo);
@@ -594,8 +605,7 @@ const TELAS = {
           <div class="metrica"><div class="rot">${esc(nome(ele()))} pagou</div><b>${dinheiro(soma(d => (d.pagoPor !== cfg.me ? d.valor : 0)))}</b></div>
         </div>
         <div class="secao-tit">Por categoria</div>
-        <div class="cats">${cats.map(([c, v]) => `<div class="cat-linha"><span class="em">${cat(c).em}</span><span class="nm">${esc(cat(c).nome)}</span><span class="vl">${dinheiro(v)}</span>
-          <span class="barra"><i style="width:${Math.max(3, Math.round(v / max * 100))}%"></i></span></div>`).join('') || '<p class="vazio">Nenhum gasto neste mês.</p>'}</div>
+        ${barrasCategoria(ds)}
         ${nav('resumo')}`;
     },
     montar() { $('#r-grupo').addEventListener('change', e => { resumo.grupo = e.target.value; render(); }); },
@@ -850,6 +860,7 @@ const ACOES = {
 
   // gráficos
   mesGrafico(d) { const y = scrollY; resumo.mes = d.mes; render(); scrollTo(0, y); },
+  vistaGrupo(d) { grupoVista[d.grupo] = grupoVista[d.grupo] === 'relatorio' ? 'gastos' : 'relatorio'; render(); },
   mesGrupo(d) { const y = scrollY; grupoMes[d.grupo] = d.mes; render(); scrollTo(0, y); },
 
   // resumo

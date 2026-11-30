@@ -84,7 +84,11 @@ svg.i { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-widt
 .hero-nome { font-size: 30px; font-weight: 700; margin: 6px 4px 10px; word-break: break-word; }
 .hero-saldo { font-size: 17px; margin: 0 4px; }
 .hero-saldo b { font-size: 26px; display: block; font-weight: 700; }
-.pill { margin: 14px 4px 0; display: inline-block; background: rgba(0, 0, 0, .2); color: #fff; border-radius: 22px; padding: 9px 18px; font-weight: 600; font-size: 14px; }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 4px 0; }
+.pills:empty { display: none; }
+.saldo-grupo { padding: 10px 18px 4px; font-size: 17px; }
+.saldo-grupo b { display: block; font-size: 26px; font-weight: 700; }
+.pill { display: inline-block; background: rgba(0, 0, 0, .2); color: #fff; border-radius: 22px; padding: 9px 18px; font-weight: 600; font-size: 14px; }
 .pill:active { background: rgba(0, 0, 0, .32); }
 .mes { padding: 16px 18px 6px; font-size: 13px; color: var(--mt); }
 .item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; text-align: left; }
