@@ -12,10 +12,14 @@
  * Ao mudar este código depois: Implantar > Gerenciar implantações > editar (lápis) > Versão: Nova versão.
  */
 
+// versão do script: o app usa para saber se a planilha já entende os recursos novos
+// (2 = gastos que se repetem: colunas regra e serieId)
+const VERSAO_SCRIPT = 2;
+
 const TABELAS = {
   grupos: ['id', 'nome', 'criadoPor', 'criadoEm', 'atualizadoPor', 'atualizadoEm', 'apagado'],
   despesas: ['id', 'grupoId', 'tipo', 'descricao', 'valor', 'categoria', 'data', 'pagoPor', 'divisao', 'obs',
-    'criadoPor', 'criadoEm', 'atualizadoPor', 'atualizadoEm', 'apagado'],
+    'criadoPor', 'criadoEm', 'atualizadoPor', 'atualizadoEm', 'apagado', 'regra', 'serieId'],
   config: ['chave', 'valor'],
 };
 
@@ -38,7 +42,7 @@ function trocarChave() {
 }
 
 function doGet() {
-  return saida({ ok: true, app: 'Controle Gastos' });
+  return saida({ ok: true, app: 'Controle Gastos', versao: VERSAO_SCRIPT });
 }
 
 function doPost(e) {
@@ -55,7 +59,7 @@ function doPost(e) {
   trava.waitLock(25000);
   try {
     (pedido.ops || []).forEach(aplicarOp);
-    return saida({ ok: true, dados: lerTudo() });
+    return saida({ ok: true, versao: VERSAO_SCRIPT, dados: lerTudo() });
   } catch (err) {
     return saida({ ok: false, erro: String((err && err.message) || err) });
   } finally {
@@ -75,6 +79,10 @@ function aba(nome) {
     const cab = TABELAS[nome];
     sh.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold');
     sh.setFrozenRows(1);
+  } else {
+    // planilha criada por uma versão antiga: acrescenta as colunas novas no cabeçalho
+    const cab = TABELAS[nome];
+    if (sh.getLastColumn() < cab.length) sh.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold');
   }
   return sh;
 }

@@ -28,6 +28,14 @@ Ao mudar o `Codigo.gs`: **Implantar → Gerenciar implantações → lápis → 
 O endereço e a chave **não ficam no código**: cada celular guarda os seus. Para conectar o segundo celular,
 use **Ajustes → Enviar link** no primeiro.
 
+## Gastos que se repetem
+
+No formulário, **Repetir** funciona como na Agenda do Google: todo dia, toda semana, a cada 2 semanas, todo mês,
+todo ano ou personalizado (a cada N dias/semanas/meses/anos, terminando numa data ou depois de N vezes).
+Cada vez que chega a data, o app lança o gasto sozinho. Ao excluir, dá para escolher "Só esta" ou "Esta e as próximas".
+
+Precisa do `Codigo.gs` versão 2 ou mais nova na planilha (colunas `regra` e `serieId`).
+
 ## Testar no computador
 
 ```
@@ -39,5 +47,4 @@ Depois abra http://127.0.0.1:8765. O botão "Testar sem planilha" usa dados de e
 ## Ideias para depois
 
 - Grupo só de uma pessoa (controle de gastos pessoais)
-- Gasto repetido (aluguel, internet)
 - Foto da nota fiscal

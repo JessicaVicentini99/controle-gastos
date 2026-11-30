@@ -140,6 +140,7 @@ function salvar(tabela, reg) {
   reg.atualizadoPor = cfg.me;
   aplicar(tabela, reg);
   if (!cfg.demo) fila.push({ tabela, registro: { ...reg } });
+  else gerarRepeticoes();
   persistir();
   sincronizar();
 }
@@ -150,6 +151,108 @@ function salvarNomes(a, b) {
   if (!cfg.demo) fila.push({ tabela: 'config', registro: reg });
   persistir();
   sincronizar();
+}
+
+// ---------------------------------------------------------------- gastos que se repetem
+// O gasto "de origem" guarda a regra (campo `regra`, JSON):
+//   { freq: 'dia'|'semana'|'mes'|'ano', intervalo: n, fim: { tipo: 'nunca'|'data'|'vezes', data?, vezes? } }
+// As próximas vezes viram gastos normais, com id `<idOrigem>@<data>` e `serieId` = id da origem.
+// O id fixo evita duplicar quando os dois celulares lançam a mesma vez.
+const DIAS_SEMANA = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+const partesData = s => s.split('-').map(Number);
+const diasNoMes = (y, m) => new Date(y, m, 0).getDate();
+function somarData(dataStr, freq, n) {
+  const [y, m, d] = partesData(dataStr);
+  if (freq === 'dia' || freq === 'semana') {
+    const x = new Date(y, m - 1, d + (freq === 'dia' ? n : 7 * n));
+    return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`;
+  }
+  // mês/ano: dia 31 vira o último dia em meses mais curtos
+  const t = y * 12 + (m - 1) + (freq === 'mes' ? n : 12 * n);
+  const ny = Math.floor(t / 12), nm = (t % 12) + 1;
+  return `${ny}-${pad(nm)}-${pad(Math.min(d, diasNoMes(ny, nm)))}`;
+}
+function lerRegra(r) {
+  if (!r) return null;
+  try {
+    const o = typeof r === 'string' ? JSON.parse(r) : r;
+    if (!['dia', 'semana', 'mes', 'ano'].includes(o.freq)) return null;
+    o.intervalo = Math.max(1, parseInt(o.intervalo, 10) || 1);
+    o.fim = o.fim || { tipo: 'nunca' };
+    return o;
+  } catch { return null; }
+}
+// datas das próximas vezes (sem contar a primeira) até `ate`
+function datasDaSerie(origem, ate) {
+  const r = lerRegra(origem.regra);
+  if (!r) return [];
+  const out = [];
+  for (let k = 1; k < 1000; k++) {
+    if (r.fim.tipo === 'vezes' && k >= r.fim.vezes) break;
+    const dt = somarData(origem.data, r.freq, k * r.intervalo);
+    if (dt > ate || (r.fim.tipo === 'data' && dt > r.fim.data)) break;
+    if (r.desde && dt <= r.desde) continue;
+    out.push(dt);
+  }
+  return out;
+}
+function textoRegra(r, dataStr) {
+  if (!r) return 'Não se repete';
+  const [y, m, d] = partesData(dataStr);
+  const w = new Date(y, m - 1, d).getDay();
+  const dia = DIAS_SEMANA[w];
+  const n = r.intervalo;
+  let t;
+  if (r.freq === 'dia') t = n === 1 ? 'Todo dia' : `A cada ${n} dias`;
+  else if (r.freq === 'semana') t = n === 1 ? `${w === 0 || w === 6 ? 'Todo' : 'Toda'} ${dia}` : `A cada ${n} semanas (${dia})`;
+  else if (r.freq === 'mes') t = n === 1 ? `Todo mês no dia ${d}` : `A cada ${n} meses no dia ${d}`;
+  else t = n === 1 ? `Todo ano em ${d} de ${MESES_LONGOS[m - 1]}` : `A cada ${n} anos em ${d} de ${MESES_LONGOS[m - 1]}`;
+  if (r.fim.tipo === 'data') { const [fy, fm, fd] = partesData(r.fim.data); t += `, até ${fd} de ${MESES[fm - 1]} de ${fy}`; }
+  if (r.fim.tipo === 'vezes') t += `, ${r.fim.vezes} vezes`;
+  return t;
+}
+// encerra a série: nada é lançado depois de `data` (ou a partir dela, se incluirEsta).
+// Também exclui os lançamentos que já existem nesse trecho.
+function encerrarSerie(origem, data, incluirEsta) {
+  const r = lerRegra(origem.regra);
+  if (r) {
+    r.fim = { tipo: 'data', data: incluirEsta ? somarData(data, 'dia', -1) : data };
+    salvar('despesas', { ...origem, regra: JSON.stringify(r), apagado: origem.apagado || (incluirEsta && origem.data >= data) });
+  }
+  dados.despesas
+    .filter(d => d.serieId === origem.id && !d.apagado && (incluirEsta ? d.data >= data : d.data > data))
+    .forEach(d => salvar('despesas', { ...d, apagado: true }));
+}
+const origemDe = d => (d.serieId ? dados.despesas.find(x => x.id === d.serieId) : d.regra ? d : null);
+
+// lança as vezes que já chegaram. Com planilha, só roda depois de sincronizar sem pendências,
+// para não recriar uma vez que o outro celular acabou de excluir.
+function gerarRepeticoes() {
+  if (!cfg.me || (!cfg.demo && (fila.length || sinc.erro))) return 0;
+  const hoje = hojeStr();
+  const gruposOk = new Set(gruposAtivos().map(g => g.id));
+  const ids = new Set(dados.despesas.map(d => d.id));
+  // última vez já lançada de cada série (mesmo as excluídas): se a regra ou a data mudar, não relança o passado
+  const ultima = {};
+  dados.despesas.forEach(d => { if (d.serieId && !(ultima[d.serieId] >= d.data)) ultima[d.serieId] = d.data; });
+  let novos = 0;
+  for (const o of dados.despesas.filter(d => d.regra && !d.serieId && gruposOk.has(d.grupoId))) {
+    for (const dt of datasDaSerie(o, hoje)) {
+      const id = `${o.id}@${dt}`;
+      if (ids.has(id) || (ultima[o.id] && dt <= ultima[o.id])) continue;
+      // carimbo de tempo da própria data: se alguém excluir essa vez depois, a exclusão (mais nova) vence
+      const ts = `${dt}T00:00:00.000Z`;
+      const reg = { id, grupoId: o.grupoId, tipo: 'despesa', descricao: o.descricao, valor: o.valor, categoria: o.categoria, data: dt,
+        pagoPor: o.pagoPor, divisao: o.divisao, obs: '', regra: '', serieId: o.id,
+        criadoPor: o.criadoPor, criadoEm: ts, atualizadoPor: o.criadoPor, atualizadoEm: ts };
+      aplicar('despesas', reg);
+      if (!cfg.demo) fila.push({ tabela: 'despesas', registro: { ...reg } });
+      ids.add(id);
+      novos++;
+    }
+  }
+  if (novos) persistir();
+  return novos;
 }
 
 const sinc = { rodando: false, deNovo: false, erro: '' };
@@ -172,7 +275,9 @@ async function sincronizar(avisar = false) {
     dados = { pessoas: { A: c.pessoaA || '', B: c.pessoaB || '' }, grupos: j.dados.grupos || [], despesas: j.dados.despesas || [] };
     for (const op of fila) aplicar(op.tabela, op.registro);
     sinc.erro = '';
+    cfg.versaoPlanilha = j.versao || 1;
     persistir();
+    if (gerarRepeticoes()) sinc.deNovo = true;   // envia as vezes recém-lançadas
     redesenharSePuder();
   } catch (e) {
     sinc.erro = !navigator.onLine ? 'Sem internet' : (e instanceof SyntaxError || e instanceof TypeError) ? 'Não consegui falar com a planilha' : e.message;
@@ -301,7 +406,7 @@ function itemDespesa(d) {
   }
   const meu = d.pagoPor === cfg.me;
   return `<button class="item" data-acao="abrir" data-id="${d.id}">${data}<div class="item-ic">${cat(d.categoria).em}</div>
-    <div class="item-txt"><div class="item-tit">${esc(d.descricao)}</div><div class="item-sub">${meu ? 'Você' : esc(nome(d.pagoPor))} pagou ${dinheiro(d.valor)}</div></div>
+    <div class="item-txt"><div class="item-tit">${esc(d.descricao)}</div><div class="item-sub">${d.regra || d.serieId ? ic('repetir') : ''}${meu ? 'Você' : esc(nome(d.pagoPor))} pagou ${dinheiro(d.valor)}</div></div>
     <div class="item-val ${meu ? 'pos' : 'neg'}">${meu ? 'te devem' : 'você deve'}<b>${dinheiro(parteDoOutro(d))}</b></div></button>`;
 }
 
@@ -458,7 +563,7 @@ const TELAS = {
   despesa: {
     html({ id, grupoId }) {
       const ex = id && dados.despesas.find(d => d.id === id);
-      form = ex ? { ...ex } : { tipo: 'despesa', grupoId, descricao: '', valor: 0, categoria: 'geral', data: hojeStr(), pagoPor: cfg.me, divisao: 'igual', obs: '' };
+      form = ex ? { ...ex, regraObj: lerRegra(ex.regra) } : { tipo: 'despesa', grupoId, descricao: '', valor: 0, categoria: 'geral', data: hojeStr(), pagoPor: cfg.me, divisao: 'igual', obs: '', regraObj: null };
       const g = grupoPorId(form.grupoId);
       return `${topoTela(ex ? 'Editar despesa' : 'Nova despesa', `<button class="icon-btn acao" data-acao="salvarDespesa" aria-label="Salvar">${ic('check')}</button>`)}
         <div class="form">
@@ -473,6 +578,7 @@ const TELAS = {
           <div class="opcoes" id="f-opcoes">${opcoesDivisao()}</div>
           <div class="previa" id="f-previa"></div>
           <label class="campo">Data<input type="date" id="f-data" value="${form.data}"></label>
+          <div id="f-repetir-campo">${campoRepetir()}</div>
           <label class="campo">Observações<textarea id="f-obs" rows="2" placeholder="Opcional">${esc(form.obs)}</textarea></label>
           <p class="erro" id="f-erro"></p>
           <button class="btn grad" data-acao="salvarDespesa">${ic('check')} Salvar</button>
@@ -483,7 +589,7 @@ const TELAS = {
     montar({ id }) {
       $('#f-desc').addEventListener('input', e => { form.descricao = e.target.value; limparErro(); });
       mascaraValor($('#f-valor'), v => { form.valor = v; atualizarPrevia(); limparErro(); });
-      $('#f-data').addEventListener('change', e => { form.data = e.target.value || hojeStr(); });
+      $('#f-data').addEventListener('change', e => { form.data = e.target.value || hojeStr(); atualizarRepetir(); });
       $('#f-obs').addEventListener('input', e => { form.obs = e.target.value; });
       $('#f-desc').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#f-valor').focus(); } });
       atualizarPrevia();
@@ -636,6 +742,64 @@ function opcoesDivisao() {
   ];
   return ops.map(([p, d, txt]) => `<button class="opcao ${form.pagoPor === p && form.divisao === d ? 'on' : ''}" data-acao="divisao" data-p="${p}" data-d="${d}"><span class="bolinha"></span><span>${esc(txt)}</span></button>`).join('');
 }
+// ---------- campo "Repetir" do formulário
+function campoRepetir() {
+  if (form.serieId) {
+    const o = origemDe(form);
+    const r = o && lerRegra(o.regra);
+    return `<div class="campo">Repetição
+      <div class="info-serie">${ic('repetir')}<span>${r ? `Faz parte de: ${esc(textoRegra(r, o.data))}` : 'Fazia parte de uma repetição que foi encerrada'}</span></div>
+      ${r ? '<button class="btn sec" data-acao="pararRepeticao">Parar de repetir depois desta</button>' : ''}</div>`;
+  }
+  const r = form.regraObj;
+  let dica = '';
+  if (r) {
+    // próxima vez depois de hoje (ou da data do gasto, se ela for no futuro)
+    const ref = form.data > hojeStr() ? form.data : hojeStr();
+    const prox = datasDaSerie({ data: form.data, regra: { ...r, desde: '' } }, '9999-12-31').find(dt => dt > ref);
+    if (prox) { const [py, pm, pd] = partesData(prox); dica = `Próxima vez: ${pd} de ${MESES[pm - 1]} de ${py}`; }
+    else dica = 'Não há próximas vezes.';
+    if (!form.id && form.data < hojeStr() && datasDaSerie({ data: form.data, regra: r }, hojeStr()).length) dica += '. As vezes que já passaram serão lançadas automaticamente.';
+  }
+  return `<div class="campo">Repetir
+    <button class="campo-btn" data-acao="escolherRepeticao">${ic('repetir')}<span>${esc(textoRegra(r, form.data))}</span>${ic('baixo')}</button>
+    ${dica ? `<span class="dica">${dica}</span>` : ''}</div>`;
+}
+const atualizarRepetir = () => { const el = $('#f-repetir-campo'); if (el) el.innerHTML = campoRepetir(); };
+const mesmaRegra = (a, b) => (!a && !b) || (!!a && !!b && a.freq === b.freq && a.intervalo === b.intervalo && a.fim.tipo === 'nunca' && b.fim.tipo === 'nunca');
+let opcoesRepeticao = [];
+function avisoPlanilhaAntiga() {
+  return !cfg.demo && (cfg.versaoPlanilha || 1) < 2
+    ? '<p class="aviso">A planilha ainda não guarda repetições. Atualize o script dela (Implantar → Gerenciar implantações → Nova versão).</p>' : '';
+}
+function formRepeticaoPersonalizada() {
+  const r = form.regraObj || { freq: 'mes', intervalo: 1, fim: { tipo: 'nunca' } };
+  const dataFim = r.fim.tipo === 'data' ? r.fim.data : somarData(form.data, 'mes', 3);
+  const vezes = r.fim.tipo === 'vezes' ? r.fim.vezes : 12;
+  const unid = [['dia', 'dias'], ['semana', 'semanas'], ['mes', 'meses'], ['ano', 'anos']];
+  const marca = t => (r.fim.tipo === t ? 'checked' : '');
+  return `<div class="rot">Repetir a cada</div>
+    <div class="dupla"><input id="r-n" inputmode="numeric" value="${r.intervalo}" aria-label="Intervalo">
+      <select id="r-freq" aria-label="Unidade">${unid.map(([v, n]) => `<option value="${v}" ${r.freq === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+    <div class="rot">Termina</div>
+    <label class="radio"><input type="radio" name="r-fim" value="nunca" ${marca('nunca')}> Nunca</label>
+    <label class="radio"><input type="radio" name="r-fim" value="data" ${marca('data')}> Em <input type="date" id="r-data" value="${dataFim}"></label>
+    <label class="radio"><input type="radio" name="r-fim" value="vezes" ${marca('vezes')}> Depois de <input id="r-vezes" class="mini" inputmode="numeric" value="${vezes}"> vezes</label>
+    <p class="erro" id="r-erro"></p>
+    <button class="btn grad" data-acao="concluirRepeticao">Concluir</button>${avisoPlanilhaAntiga()}`;
+}
+
+// pergunta com vários botões; devolve o índice escolhido ou null (cancelar/voltar)
+function perguntar(titulo, msg, botoes) {
+  return new Promise(res => {
+    abrirSheet(titulo, `<p class="msg">${esc(msg).replace(/\n/g, '<br>')}</p>
+      ${botoes.map((b, i) => `<button class="btn ${i === 0 ? 'grad' : 'sec'}" data-acao="respostaPergunta" data-i="${i}">${esc(b)}</button>`).join('')}
+      <button class="btn sec" data-acao="voltar">Cancelar</button>`);
+    aoFecharSheet = () => res(null);
+    ACOES.respostaPergunta = d => fecharSheet(() => res(Number(d.i)));
+  });
+}
+
 function atualizarPrevia() {
   const el = $('#f-previa');
   if (!el) return;
@@ -821,7 +985,16 @@ const ACOES = {
     if (!grupoPorId(form.grupoId)) { erro('Escolha um grupo.'); return; }
     const novo = !form.id;
     if (novo) form.id = novoId();
-    salvar('despesas', { ...form });
+    // mudou a data ou a regra de uma repetição que já tem lançamentos: vale só daqui pra frente
+    const antes = !novo && dados.despesas.find(d => d.id === form.id);
+    if (antes && antes.regra && form.regraObj && dados.despesas.some(d => d.serieId === form.id)) {
+      const ra = lerRegra(antes.regra);
+      if (antes.data !== form.data || !ra || ra.freq !== form.regraObj.freq || ra.intervalo !== form.regraObj.intervalo) form.regraObj.desde = hojeStr();
+      else if (ra.desde) form.regraObj.desde = ra.desde;
+    }
+    const reg = { ...form, regra: form.serieId ? '' : (form.regraObj ? JSON.stringify(form.regraObj) : '') };
+    delete reg.regraObj;
+    salvar('despesas', reg);
     cfg.ultimoGrupo = form.grupoId;
     persistir();
     toast(novo ? 'Despesa adicionada' : 'Despesa salva');
@@ -837,11 +1010,75 @@ const ACOES = {
   },
   async excluirDespesa() {
     const pag = form.tipo === 'pagamento';
-    if (!await confirmar(pag ? 'Excluir este pagamento?' : `Excluir "${form.descricao}"?`, 'O saldo do grupo será recalculado.', 'Excluir')) return;
     const orig = dados.despesas.find(d => d.id === form.id);
+    const origem = !pag && origemDe(orig);
+    if (origem) {
+      // gasto que se repete: igual à agenda do Google
+      const op = await perguntar(`Excluir "${form.descricao}"?`, 'Este gasto se repete. O saldo do grupo será recalculado.', ['Só esta', 'Esta e as próximas']);
+      if (op === null) return;
+      if (op === 0) salvar('despesas', { ...orig, apagado: true });
+      else encerrarSerie(origem, orig.data, true);
+      toast(op === 0 ? 'Despesa excluída' : 'Repetição excluída a partir desta');
+      voltar();
+      return;
+    }
+    if (!await confirmar(pag ? 'Excluir este pagamento?' : `Excluir "${form.descricao}"?`, 'O saldo do grupo será recalculado.', 'Excluir')) return;
     salvar('despesas', { ...orig, apagado: true });
     toast(pag ? 'Pagamento excluído' : 'Despesa excluída');
     voltar();
+  },
+  async pararRepeticao() {
+    const origem = origemDe(form);
+    if (!origem) return;
+    const depois = dados.despesas.filter(d => d.serieId === origem.id && !d.apagado && d.data > form.data).length;
+    const msg = `Esta continua, mas as próximas não serão mais lançadas.${depois ? `\n\nTambém vou excluir ${depois} lançamento${depois > 1 ? 's' : ''} depois desta data.` : ''}`;
+    if (!await confirmar('Parar de repetir?', msg, 'Parar de repetir')) return;
+    encerrarSerie(origem, form.data, false);
+    toast('Repetição encerrada');
+    voltar();
+  },
+
+  // repetição
+  escolherRepeticao() {
+    const base = { fim: { tipo: 'nunca' } };
+    opcoesRepeticao = [null, { freq: 'dia', intervalo: 1, ...base }, { freq: 'semana', intervalo: 1, ...base }, { freq: 'semana', intervalo: 2, ...base },
+      { freq: 'mes', intervalo: 1, ...base }, { freq: 'ano', intervalo: 1, ...base }];
+    if (form.regraObj && !opcoesRepeticao.some(o => mesmaRegra(o, form.regraObj))) opcoesRepeticao.splice(1, 0, form.regraObj);
+    abrirSheet('Repetir', opcoesRepeticao.map((o, i) =>
+      `<button class="linha-op ${mesmaRegra(o, form.regraObj) || o === form.regraObj ? 'on' : ''}" data-acao="pegarRepeticao" data-i="${i}">${esc(textoRegra(o, form.data))}</button>`).join('')
+      + `<button class="linha-op" data-acao="repeticaoPersonalizada">Personalizado…</button>${avisoPlanilhaAntiga()}`);
+  },
+  pegarRepeticao(d) {
+    const o = opcoesRepeticao[Number(d.i)];
+    form.regraObj = o ? JSON.parse(JSON.stringify(o)) : null;
+    atualizarRepetir();
+    fecharSheet();
+  },
+  repeticaoPersonalizada() {
+    if (!sheetEl) return;
+    sheetEl.querySelector('.sheet-cab h2').textContent = 'Personalizado';
+    sheetEl.querySelector('.sheet-corpo').innerHTML = formRepeticaoPersonalizada();
+    const marcar = v => { sheetEl.querySelector(`input[name="r-fim"][value="${v}"]`).checked = true; };
+    $('#r-data', sheetEl).addEventListener('focus', () => marcar('data'));
+    $('#r-vezes', sheetEl).addEventListener('focus', () => marcar('vezes'));
+  },
+  concluirRepeticao() {
+    const e = msg => { $('#r-erro').textContent = msg; };
+    const n = parseInt($('#r-n').value, 10);
+    if (!(n >= 1 && n <= 99)) return e('O intervalo precisa ser um número de 1 a 99.');
+    const tipo = sheetEl.querySelector('input[name="r-fim"]:checked')?.value || 'nunca';
+    const fim = { tipo };
+    if (tipo === 'data') {
+      fim.data = $('#r-data').value;
+      if (!fim.data || fim.data <= form.data) return e('A data final precisa ser depois da data do gasto.');
+    }
+    if (tipo === 'vezes') {
+      fim.vezes = parseInt($('#r-vezes').value, 10);
+      if (!(fim.vezes >= 2 && fim.vezes <= 999)) return e('Coloque de 2 a 999 vezes.');
+    }
+    form.regraObj = { freq: $('#r-freq').value, intervalo: n, fim };
+    atualizarRepetir();
+    fecharSheet();
   },
 
   // gráficos
@@ -913,11 +1150,16 @@ function iniciar() {
 
   if (!cfg.me) { etapa = veioDeLink ? 'conectar' : 'inicio'; pilha = [{ nome: 'setup', params: {} }]; }
   else pilha = [{ nome: 'inicio', params: {} }];
+  if (cfg.demo) gerarRepeticoes();
   render();
   sincronizar();
 
   setInterval(() => { if (document.visibilityState === 'visible') sincronizar(); }, 30000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sincronizar(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (cfg.demo && gerarRepeticoes()) redesenharSePuder();
+    sincronizar();
+  });
   addEventListener('online', () => sincronizar());
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -129,6 +129,22 @@ svg.ci { width: 26px; height: 26px; fill: currentColor; color: color-mix(in srgb
 .erro { color: var(--perigo); font-size: 14px; margin: 0; min-height: 0; }
 .erro:empty { display: none; }
 .meta { font-size: 13px; color: var(--mt); margin: 6px 0 0; }
+/* repetição */
+.campo-btn { display: flex; align-items: center; gap: 10px; background: var(--s2); border-radius: 14px; padding: 13px 14px; color: var(--tx); font-size: 15px; text-align: left; }
+.campo-btn span { flex: 1; }
+.campo-btn svg.i:first-child { color: var(--g1); }
+.campo-btn svg.i:last-child { width: 16px; height: 16px; color: var(--mt); }
+.dica { font-size: 13px; color: var(--mt); padding: 0 2px; }
+.info-serie { display: flex; align-items: center; gap: 10px; background: var(--s2); border-radius: 14px; padding: 13px 14px; color: var(--tx); font-size: 15px; }
+.info-serie svg.i { color: var(--g1); }
+.item-sub svg.i { width: 13px; height: 13px; vertical-align: -2px; margin-right: 3px; }
+.dupla { display: flex; gap: 8px; }
+.dupla input { width: 80px; flex: none; text-align: center; }
+.radio { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--tx); min-height: 48px; }
+.radio input[type="radio"] { width: 20px; height: 20px; flex: none; accent-color: var(--g1); padding: 0; }
+.radio input:not([type="radio"]) { width: auto; flex: 1; padding: 10px 12px; }
+.radio input.mini { flex: none; width: 70px; text-align: center; }
+.aviso { font-size: 13px; color: #FFD58A; background: #2a2415; border-radius: 12px; padding: 10px 12px; margin: 4px 0 0; }
 .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 15px; border-radius: 16px; font-weight: 650; font-size: 16px; }
 .btn:active { transform: scale(.98); }
 .btn.sec { background: var(--s2); }
@@ -228,3 +244,4 @@ svg.ci { width: 26px; height: 26px; fill: currentColor; color: color-mix(in srgb
 
 #toast { position: fixed; left: 50%; bottom: calc(150px + var(--safe-b)); transform: translate(-50%, 20px); background: #2C2C36; color: var(--tx); padding: 11px 18px; border-radius: 14px; font-size: 14px; opacity: 0; pointer-events: none; transition: .2s; z-index: 40; max-width: 90vw; text-align: center; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+.campo .btn { color: var(--tx); }
