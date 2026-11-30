@@ -380,7 +380,11 @@ function render() {
   $('#app').innerHTML = tela.html(t.params);
   if (tela.montar) tela.montar(t.params);
   atualizarStatus();
+  marcarRolagem();
 }
+// a barra do topo só ganha fundo depois que a tela rola
+const marcarRolagem = () => document.documentElement.classList.toggle('rolado', scrollY > 6);
+addEventListener('scroll', marcarRolagem, { passive: true });
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-acao]');
@@ -456,7 +460,9 @@ function graficoMeses(pts, selYm, acao, extra = '') {
   }).join('')}</div>`;
 }
 function cartaoGrafico(pts, selYm, acao, extra = '') {
-  const media = Math.round(pts.reduce((s, p) => s + p[1], 0) / pts.length);
+  // média só dos meses que tiveram gastos (mês zerado não puxa a média pra baixo)
+  const comGasto = pts.filter(p => p[1] > 0);
+  const media = comGasto.length ? Math.round(comGasto.reduce((s, p) => s + p[1], 0) / comGasto.length) : 0;
   const sel = pts.find(p => p[0] === selYm);
   return `<section class="card-graf">
     <div class="cgf-cab"><span>Gastos por mês</span><span class="mt">média ${dinheiro(media)}</span></div>
