@@ -57,11 +57,19 @@ const TEMAS = {
   azul: ['Azul', '#2F6BFF', '#38D0FF'],
   por: ['Pôr do sol', '#FF4F9A', '#FFB547'],
   galaxia: ['Galáxia', '#7A4DFF', '#38D0FF'],
+  pessego: ['Pêssego', '#FF40C8', '#FF6B6B'],
+  magenta: ['Magenta', '#B62AD0', '#F0129E'],
+  neon: ['Neon', '#E040FB', '#2D3BFF'],
+  chiclete: ['Chiclete', '#E6409C', '#F68BC4'],
+  menta: ['Menta', '#8BF07A', '#2EE6D3', 'claro'],
+  tropical: ['Tropical', '#F5D93A', '#FF7A6B', 'claro'],
 };
 function aplicarTema() {
   const t = TEMAS[cfg.tema] || TEMAS.rosa;
   document.documentElement.style.setProperty('--g1', t[1]);
   document.documentElement.style.setProperty('--g2', t[2]);
+  // degradê claro: texto escuro por cima
+  document.documentElement.style.setProperty('--on-grad', t[3] === 'claro' ? '#17171D' : '#fff');
 }
 
 const CATEGORIAS = [
@@ -389,10 +397,10 @@ function temNovidade() {
   return [...dados.despesas, ...dados.grupos].some(r => r.atualizadoPor && r.atualizadoPor !== cfg.me && String(r.atualizadoEm) > visto);
 }
 function nav(atual) {
-  const abas = [['inicio', 'Grupos'], ['atividade', 'Atividade'], ['resumo', 'Resumo']];
+  const abas = [['inicio', 'Grupos', 'grupos'], ['atividade', 'Atividade', 'sino'], ['resumo', 'Resumo', 'grafico']];
   const novo = atual !== 'atividade' && temNovidade();
   return `<nav class="nav"><div class="nav-in">${abas.map(([n, rot, i]) =>
-    `<button data-acao="aba" data-aba="${n}" class="${atual === n ? 'on' : ''}">${ic(i)}${n === 'atividade' && novo ? '<span class="ponto"></span>' : ''}<span>${rot}</span></button>`).join('')}</div></nav>`;
+    `<button data-acao="aba" data-aba="${n}" class="${atual === n ? 'on' : ''}">${ic(atual === n ? i + '-on' : i)}${n === 'atividade' && novo ? '<span class="ponto"></span>' : ''}<span>${rot}</span></button>`).join('')}</div></nav>`;
 }
 
 function itemDespesa(d) {

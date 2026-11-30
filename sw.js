@@ -1,6 +1,6 @@
 // Guarda o app no celular para abrir mesmo sem internet.
 // Sempre tenta a versão nova primeiro; sem internet, usa a cópia guardada.
-const CACHE = 'controle-gastos-v4';
+const CACHE = 'controle-gastos-v5';
 const ARQUIVOS = ['./', 'index.html', 'styles.css', 'icones.js', 'app.js', 'manifest.webmanifest', 'icons/carteira-192.png', 'icons/carteira-512.png', 'icons/carteira-maskable-512.png'];
 
 self.addEventListener('install', e => {
