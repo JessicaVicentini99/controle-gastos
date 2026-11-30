@@ -493,7 +493,7 @@ function itemDespesa(d) {
       <div class="item-val mt">acerto<b style="color:var(--tx)">${dinheiro(d.valor)}</b></div></button>`;
   }
   if (ehPessoal(d)) return `<button class="item" data-acao="abrir" data-id="${d.id}">${data}<div class="item-ic">${cat(d.categoria).em}</div>
-    <div class="item-txt"><div class="item-tit">${esc(d.descricao)}</div><div class="item-sub">${d.regra || d.serieId ? ic('repetir') : ''}${esc(cat(d.categoria).nome)}</div></div>
+    <div class="item-txt"><div class="item-tit">${esc(d.descricao)}</div><div class="item-sub">${d.regra || d.serieId ? ic('repetir') : ''}${esc(cat(d.categoria).nome)}${d.fatura ? ` · fatura ${faturaCurta(d.fatura)}` : ''}</div></div>
     <div class="item-val"><b style="color:var(--tx)">${dinheiro(d.valor)}</b></div></button>`;
   const meu = d.pagoPor === cfg.me;
   return `<button class="item" data-acao="abrir" data-id="${d.id}">${data}<div class="item-ic">${cat(d.categoria).em}</div>
@@ -531,14 +531,14 @@ function graficoMeses(pts, selYm, acao, extra = '') {
       <span class="gf-mes">${mesAbrev(m)}</span></button>`;
   }).join('')}</div>`;
 }
-function cartaoGrafico(pts, selYm, acao, extra = '') {
+function cartaoGrafico(pts, selYm, acao, extra = '', titulo = 'Gastos por mês', rotSel = mesLongo) {
   // média só dos meses que tiveram gastos (mês zerado não puxa a média pra baixo)
   const comGasto = pts.filter(p => p[1] > 0);
   const media = comGasto.length ? Math.round(comGasto.reduce((s, p) => s + p[1], 0) / comGasto.length) : 0;
   const sel = pts.find(p => p[0] === selYm);
   return `<section class="card-graf">
-    <div class="cgf-cab"><span>Gastos por mês</span><span class="mt">média ${dinheiro(media)}</span></div>
-    <div class="cgf-sel">${mesLongo(selYm)}: <b>${dinheiro(sel ? sel[1] : 0)}</b></div>
+    <div class="cgf-cab"><span>${titulo}</span><span class="mt">média ${dinheiro(media)}</span></div>
+    <div class="cgf-sel">${rotSel(selYm)}: <b>${dinheiro(sel ? sel[1] : 0)}</b></div>
     ${graficoMeses(pts, selYm, acao, extra)}</section>`;
 }
 // total por categoria, maior primeiro (ds = gastos já filtrados, sem pagamentos)
@@ -552,6 +552,7 @@ function barrasCategoria(ds) {
 }
 const grupoMes = {};          // mês selecionado no gráfico de cada grupo
 const grupoVista = {};        // 'gastos' (lista) ou 'relatorio' (gráficos), por grupo
+const pesVista = { por: 'mes', fatura: null };   // relatórios de Meus gastos: por mês da compra ou por fatura
 
 // ---------------------------------------------------------------- telas
 let form = null;              // formulário aberto (despesa ou pagamento)
@@ -671,32 +672,96 @@ const TELAS = {
         return cab + itemDespesa(d);
       }).join('');
       const relatorio = grupoVista[PESSOAL] === 'relatorio' && lista.length > 0;
+      const soma = ds => ds.reduce((t, d) => t + d.valor, 0);
+      // faturas que existem; a "atual" é a primeira que ainda vai ser paga (ou a última, se todas já passaram)
+      const faturas = [...new Set(lista.filter(d => d.fatura).map(d => d.fatura))].sort();
+      const faturaAtual = faturas.find(f => f >= ymHoje()) || faturas[faturas.length - 1];
       let conteudo = itens || '<p class="vazio">Nenhum gasto pessoal ainda. Toque em "Adicionar gasto".</p>';
       if (relatorio) {
-        const ultimo = lista[0].data.slice(0, 7);
-        const recente = mesesAte(ymHoje()).some(m => lista.some(d => d.data.startsWith(m)));
-        const meses = mesesAte(recente ? ymHoje() : ultimo);
-        if (!meses.includes(grupoMes[PESSOAL])) grupoMes[PESSOAL] = recente ? ymHoje() : ultimo;
-        const doMes = lista.filter(d => d.data.startsWith(grupoMes[PESSOAL]));
-        conteudo = cartaoGrafico(totaisPorMes(lista, meses), grupoMes[PESSOAL], 'mesGrupo', `data-grupo="${PESSOAL}"`)
-          + `<div class="secao-tit">Por categoria · ${mesLongo(grupoMes[PESSOAL])}</div>${barrasCategoria(doMes)}`;
+        const porFatura = pesVista.por === 'fatura' && faturas.length > 0;
+        const seletor = faturas.length ? `<div class="segmento">${[['mes', 'Por mês da compra'], ['fatura', 'Por fatura']].map(([k, n]) =>
+          `<button class="${(porFatura ? 'fatura' : 'mes') === k ? 'on' : ''}" data-acao="porPessoal" data-p="${k}">${n}</button>`).join('')}</div>` : '';
+        if (porFatura) {
+          if (!faturas.includes(pesVista.fatura)) pesVista.fatura = faturaAtual;
+          const fim = faturas[faturas.length - 1] > pesVista.fatura ? faturas[faturas.length - 1] : pesVista.fatura;
+          const meses = mesesAte(fim);
+          if (!meses.includes(pesVista.fatura)) meses.splice(0, meses.length, ...mesesAte(pesVista.fatura));
+          const pts = meses.map(m => [m, soma(lista.filter(d => d.fatura === m))]);
+          const daFatura = lista.filter(d => d.fatura === pesVista.fatura);
+          conteudo = seletor + cartaoGrafico(pts, pesVista.fatura, 'faturaPessoal', '', 'Gastos por fatura', ym => `Fatura de ${mesLongo(ym).toLowerCase()}`)
+            + `<div class="secao-tit">Por categoria · fatura de ${faturaCurta(pesVista.fatura)}</div>${barrasCategoria(daFatura)}`
+            + `<div class="secao-tit">Gastos da fatura</div>${daFatura.map(itemDespesa).join('')}`;
+        } else {
+          const ultimo = lista[0].data.slice(0, 7);
+          const recente = mesesAte(ymHoje()).some(m => lista.some(d => d.data.startsWith(m)));
+          const meses = mesesAte(recente ? ymHoje() : ultimo);
+          if (!meses.includes(grupoMes[PESSOAL])) grupoMes[PESSOAL] = recente ? ymHoje() : ultimo;
+          const doMes = lista.filter(d => d.data.startsWith(grupoMes[PESSOAL]));
+          conteudo = seletor + cartaoGrafico(totaisPorMes(lista, meses), grupoMes[PESSOAL], 'mesGrupo', `data-grupo="${PESSOAL}"`)
+            + `<div class="secao-tit">Por categoria · ${mesLongo(grupoMes[PESSOAL])}</div>${barrasCategoria(doMes)}`;
+        }
       }
-      const total = lista.filter(d => d.data.startsWith(ymHoje())).reduce((t, d) => t + d.valor, 0);
+      const total = soma(lista.filter(d => d.data.startsWith(ymHoje())));
+      const resumoTopo = `<div class="metricas resumo-pes">
+          <button class="metrica" data-acao="verPessoal" data-p="mes"><div class="rot">Gastos em ${MESES_LONGOS[+ymHoje().slice(5) - 1]}</div><b class="gtext">${dinheiro(total)}</b></button>
+          ${faturaAtual ? `<button class="metrica" data-acao="verPessoal" data-p="fatura" data-f="${faturaAtual}"><div class="rot">Fatura de ${faturaCurta(faturaAtual)}</div><b>${dinheiro(soma(lista.filter(d => d.fatura === faturaAtual)))}</b></button>`
+            : '<div class="metrica"><div class="rot">Fatura</div><span class="mt">Importe uma fatura para ver aqui</span></div>'}
+        </div>`;
       const aviso = cfg.demo || pesCfg.url ? (PES.sinc.erro ? `<p class="aviso">${esc(PES.sinc.erro)}${PES.fila.length ? ` · ${PES.fila.length} pendente${PES.fila.length > 1 ? 's' : ''}` : ''}</p>` : '')
         : `<button class="aviso aviso-btn" data-acao="ir" data-tela="ajustes">${ic('cadeado')}<span>Estes gastos estão só neste celular. <b>Conecte sua planilha pessoal</b> para guardar com segurança.</span></button>`;
       return `<div class="hero grad">
           <div class="hero-top"><button class="icon-btn claro" data-acao="voltar" aria-label="Voltar">${ic('voltar')}</button>
           <button class="icon-btn claro" data-acao="ir" data-tela="ajustes" aria-label="Ajustes">${ic('ajustes')}</button></div>
           <h1 class="hero-nome">Meus gastos</h1>
+          <div class="hero-sub">${ic('cadeado')}Só você vê</div>
           <div class="pills">
-            <span class="pill">${ic('cadeado')}Só você vê</span>
+            <button class="pill" data-acao="ir" data-tela="importar">${ic('importar')}Importar fatura</button>
             ${lista.length ? `<button class="pill" data-acao="vistaGrupo" data-grupo="${PESSOAL}" aria-pressed="${relatorio}">${relatorio ? ic('lista') + 'Gastos' : ic('grafico') + 'Relatórios'}</button>` : ''}
           </div>
         </div>
-        <div class="saldo-grupo">Este mês <b class="gtext">${dinheiro(total)}</b></div>
+        ${resumoTopo}
         ${aviso}
         ${conteudo}
         <button class="fab grad baixo" data-acao="novaDespesa" data-grupo="${PESSOAL}">${ic('recibo')}<span>Adicionar gasto</span></button>`;
+    },
+  },
+
+  // ---------- importar fatura (CSV) para os gastos pessoais
+  importar: {
+    html() {
+      const im = importacao;
+      if (!im) return `${topoTela('Importar fatura')}<div class="form">
+        <p class="msg">Escolha o arquivo CSV da fatura do cartão (o Nubank manda nesse formato). Os gastos entram só nos seus gastos pessoais e você revisa tudo antes.</p>
+        <label class="btn grad">${ic('importar')} Escolher arquivo<input type="file" id="i-arq" accept=".csv,text/csv,text/plain" hidden></label>
+        <p class="erro" id="f-erro"></p></div>`;
+      const sel = im.linhas.filter(l => l.on);
+      const soma = sel.reduce((t, l) => t + l.valor, 0);
+      const dups = im.linhas.filter(l => l.dup).length;
+      return `${topoTela('Importar fatura')}<div class="form">
+        <div class="url">${esc(im.nome)}</div>
+        <label class="campo">Fatura<input type="month" id="i-fatura" value="${im.fatura}"><span class="dica">Cada gasto fica com a data real da compra e com essa fatura marcada.</span></label>
+        ${avisoFatura()}
+        <div class="rot imp-cab"><span>${sel.length} de ${im.linhas.length} selecionados</span><b>${dinheiro(soma)}</b></div>
+        ${dups ? `<p class="aviso">${dups} ${dups > 1 ? 'já foram importados antes e ficaram desmarcados' : 'já foi importado antes e ficou desmarcado'}.</p>` : ''}
+        <div class="lista-imp">${im.linhas.map((l, i) => `<div class="imp ${l.on ? '' : 'off'}">
+          <button class="imp-chk ${l.on ? 'on' : ''}" data-acao="marcarImport" data-i="${i}" aria-pressed="${l.on}" aria-label="Importar ${esc(l.titulo)}">${l.on ? ic('check') : ''}</button>
+          <button class="imp-cat" data-acao="catImport" data-i="${i}" aria-label="Categoria: ${esc(cat(l.cat).nome)}">${cat(l.cat).em}</button>
+          <div class="imp-txt"><div class="item-tit">${esc(l.titulo)}</div><div class="item-sub">${dataBr(l.data)} · ${esc(cat(l.cat).nome)}${l.dup ? ' · já importado' : ''}</div></div>
+          <b class="${l.valor < 0 ? 'pos' : ''}">${dinheiro(l.valor)}</b></div>`).join('')}</div>
+        <p class="erro" id="f-erro"></p>
+        <button class="btn grad" data-acao="concluirImport" ${sel.length ? '' : 'disabled'}>${ic('check')} Importar ${sel.length} ${sel.length === 1 ? 'gasto' : 'gastos'}</button>
+        <button class="btn sec" data-acao="outroArquivo">Escolher outro arquivo</button></div>`;
+    },
+    montar() {
+      const arq = $('#i-arq');
+      if (arq) arq.addEventListener('change', async () => {
+        const f = arq.files[0];
+        if (!f) return;
+        try { importacao = lerFatura(await f.text(), f.name); render(); }
+        catch (e) { erro(e.message); }
+      });
+      const f = $('#i-fatura');
+      if (f) f.addEventListener('change', () => { importacao.fatura = f.value; });
     },
   },
 
@@ -720,6 +785,7 @@ const TELAS = {
             <div class="opcoes" id="f-opcoes">${opcoesDivisao()}</div>
             <div class="previa" id="f-previa"></div></div>
           <label class="campo">Data<input type="date" id="f-data" value="${form.data}"></label>
+          <label class="campo" id="f-fatura-campo" ${pes ? '' : 'hidden'}>Fatura do cartão<input type="month" id="f-fatura" value="${esc(form.fatura || '')}"><span class="dica">Opcional: o mês da fatura em que esse gasto veio.</span></label>
           <div id="f-repetir-campo">${campoRepetir()}</div>
           <label class="campo">Observações<textarea id="f-obs" rows="2" placeholder="Opcional">${esc(form.obs)}</textarea></label>
           <p class="erro" id="f-erro"></p>
@@ -733,6 +799,7 @@ const TELAS = {
       mascaraValor($('#f-valor'), v => { form.valor = v; atualizarPrevia(); limparErro(); });
       $('#f-data').addEventListener('change', e => { form.data = e.target.value || hojeStr(); atualizarRepetir(); });
       $('#f-obs').addEventListener('input', e => { form.obs = e.target.value; });
+      $('#f-fatura').addEventListener('change', e => { form.fatura = e.target.value; });
       $('#f-desc').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#f-valor').focus(); } });
       atualizarPrevia();
       if (!id) setTimeout(() => $('#f-desc')?.focus(), 60);
@@ -877,6 +944,102 @@ const TELAS = {
     },
   },
 };
+
+// ---------- importar fatura
+let importacao = null;   // { nome, banco, fatura: 'AAAA-MM', linhas: [{ id, data, titulo, valor, cat, on, dup }] }
+const dataBr = s => { const [y, m, d] = partesData(s); return `${pad(d)}/${pad(m)}/${y}`; };
+const faturaCurta = ym => `${MESES[+ym.slice(5, 7) - 1]}/${ym.slice(0, 4)}`;
+// a coluna "fatura" só existe no script da planilha a partir da versão 3
+function avisoFatura() {
+  return pesCfg.url && (pesCfg.versao || 1) < 3
+    ? '<p class="aviso">Sua planilha pessoal ainda não guarda a fatura. Cole o Codigo.gs novo no Apps Script dela e publique uma nova versão (Implantar → Gerenciar implantações → editar → Nova versão).</p>' : '';
+}
+function lerCsv(txt) {
+  const out = []; let linha = [], campo = '', q = false;
+  txt = txt.replace(/^﻿/, '');
+  for (let i = 0; i < txt.length; i++) {
+    const c = txt[i];
+    if (q) { if (c === '"') { if (txt[i + 1] === '"') { campo += '"'; i++; } else q = false; } else campo += c; }
+    else if (c === '"') q = true;
+    else if (c === ',' || c === ';') { linha.push(campo); campo = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && txt[i + 1] === '\n') i++; linha.push(campo); out.push(linha); linha = []; campo = ''; }
+    else campo += c;
+  }
+  if (campo || linha.length) { linha.push(campo); out.push(linha); }
+  return out.filter(l => l.some(x => x.trim()));
+}
+// "29,75", "- 140,50", "1.234,56" ou "29.75" → centavos
+function lerValor(s) {
+  let t = String(s).replace(/\s|R\$/g, '');
+  const neg = t.startsWith('-');
+  t = t.replace(/^[-+]/, '');
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  const v = Math.round(parseFloat(t) * 100);
+  return isNaN(v) ? null : neg ? -v : v;
+}
+function lerDataCsv(s) {
+  s = String(s).trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+}
+// palpite de categoria pelo nome da compra (dá pra trocar antes de importar)
+const PALPITES = [
+  [/supermerc|mercado|atacad|assai|carrefour|tauste|p[aã]o de a[cç]|hortifruti|sacol/i, 'mercado'],
+  [/drogasil|raia|drogaria|farm[aá]cia|pague menos|panvel/i, 'saude'],
+  [/ifood|rappi|z[eé] delivery/i, 'delivery'],
+  [/uber|99 ?app|99 ?pop|cabify|taxi/i, 'uber'],
+  [/posto|shell|ipiranga|petrobras|combust/i, 'combustivel'],
+  [/netflix|prime video|disney|hbo|globoplay|cinema|cinemark/i, 'cinema'],
+  [/spotify|deezer|youtube music|ingresso|sympla|eventim/i, 'musica'],
+  [/steam|playstation|xbox|nintendo/i, 'jogos'],
+  [/restaurante|lanchonete|padaria|caf[eé]|starbucks|burger|mc ?donald|outback|pizzaria/i, 'restaurante'],
+  [/academia|smart ?fit|bluefit|gympass|wellhub|decathlon|centauro|netshoes/i, 'esportes'],
+  [/renner|riachuelo|c&a|zara|shein|hering/i, 'roupas'],
+  [/sephora|botic[aá]rio|natura|sal[aã]o|cabelei/i, 'beleza'],
+  [/udemy|alura|curso|livraria|escola|faculdade/i, 'educacao'],
+  [/\bvivo\b|\bclaro\b|\btim\b|internet/i, 'internet'],
+  [/petz|cobasi|\bpet\b/i, 'pets'],
+  [/estacion|zona azul|sem parar|conectcar|veloe/i, 'estacionamento'],
+  [/latam|\bgol\b|azul linhas|decolar/i, 'aviao'],
+  [/hotel|airbnb|booking/i, 'hotel'],
+  [/rodap|leroy|telhanorte|madeira|tinta/i, 'manutencao'],
+];
+const palpiteCategoria = t => (PALPITES.find(([re]) => re.test(t)) || [null, 'geral'])[1];
+// id fixo por compra: importar o mesmo arquivo de novo não duplica
+const hashTxt = t => { let h = 5381; for (const c of t) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return h.toString(36); };
+function lerFatura(txt, nomeArq) {
+  const linhas = lerCsv(txt);
+  if (linhas.length < 2) throw new Error('Não encontrei gastos nesse arquivo.');
+  const cab = linhas[0].map(c => c.trim().toLowerCase());
+  const col = nomes => cab.findIndex(c => nomes.includes(c));
+  const iData = col(['date', 'data']), iTit = col(['title', 'descrição', 'descricao', 'estabelecimento']), iVal = col(['amount', 'valor']);
+  if (iData < 0 || iTit < 0 || iVal < 0) throw new Error('Esse arquivo não parece uma fatura (procurei as colunas date, title e amount).');
+  const banco = /nubank/i.test(nomeArq) ? 'Nubank' : 'cartão';
+  const vistos = {};
+  const existentes = new Map(PES.dados.despesas.map(d => [d.id, d]));
+  const itens = linhas.slice(1).map(l => {
+    const data = lerDataCsv(l[iData]), titulo = (l[iTit] || '').trim(), valor = lerValor(l[iVal]);
+    if (!data || !titulo || !valor) return null;
+    const chave = `${data}|${titulo}|${valor}`;
+    vistos[chave] = (vistos[chave] || 0) + 1;
+    const id = `imp-${hashTxt(`${chave}|${vistos[chave]}`)}`;
+    const ex = existentes.get(id);
+    const dup = !!ex && !ex.apagado;
+    // o pagamento da própria fatura não é gasto
+    const pagamento = valor < 0 && /pagamento recebido|pagamento de fatura/i.test(titulo);
+    return { id, data, titulo, valor, cat: valor < 0 ? 'geral' : palpiteCategoria(titulo), on: !dup && !pagamento, dup };
+  }).filter(Boolean);
+  if (!itens.length) throw new Error('Não encontrei gastos nesse arquivo.');
+  // a fatura vem do nome do arquivo (Nubank_AAAA-MM-DD); sem isso, a deste mês
+  const mNome = nomeArq.match(/(\d{4})-(\d{2})-\d{2}/);
+  return { nome: nomeArq, banco, fatura: mNome ? `${mNome[1]}-${mNome[2]}` : ymHoje(), linhas: itens };
+}
+function sheetCategorias(atual, acao, extra = '') {
+  abrirSheet('Categoria', CATEGORIAS.map(g => `<div class="rot">${g.grupo}</div><div class="grade-cat">${g.itens.map(([id, n]) =>
+    `<button class="cat-op ${atual === id ? 'on' : ''}" data-acao="${acao}" data-id="${id}" ${extra}>${catIc(id)}${esc(n)}</button>`).join('')}</div>`).join(''));
+}
 
 // ---------- ajustes: planilha pessoal
 function blocoPessoal() {
@@ -1161,12 +1324,10 @@ const ACOES = {
     form.grupoId = d.id;
     $('#f-grupo').innerHTML = chipGrupo();
     $('#f-dividir').hidden = ehPessoal(form);
+    $('#f-fatura-campo').hidden = !ehPessoal(form);
     fecharSheet();
   },
-  escolherCategoria() {
-    abrirSheet('Categoria', CATEGORIAS.map(g => `<div class="rot">${g.grupo}</div><div class="grade-cat">${g.itens.map(([id, n]) =>
-      `<button class="cat-op ${form.categoria === id ? 'on' : ''}" data-acao="pegarCategoria" data-id="${id}">${catIc(id)}${esc(n)}</button>`).join('')}</div>`).join(''));
-  },
+  escolherCategoria() { sheetCategorias(form.categoria, 'pegarCategoria'); },
   pegarCategoria(d) {
     form.categoria = d.id;
     $('#f-cat').innerHTML = cat(d.id).em;
@@ -1176,10 +1337,11 @@ const ACOES = {
   salvarDespesa() {
     form.descricao = form.descricao.trim();
     if (!form.descricao) { erro('Escreva uma descrição.'); $('#f-desc').focus(); return; }
-    if (!(form.valor > 0)) { erro('Coloque o valor.'); $('#f-valor').focus(); return; }
     const pes = ehPessoal(form);
+    // estorno importado da fatura pode ser negativo
+    if (!(form.valor > 0) && !(pes && form.valor < 0)) { erro('Coloque o valor.'); $('#f-valor').focus(); return; }
     if (!pes && !grupoPorId(form.grupoId)) { erro('Escolha um grupo.'); return; }
-    if (pes) { form.pagoPor = cfg.me; form.divisao = 'pessoal'; }
+    if (pes) { form.pagoPor = cfg.me; form.divisao = 'pessoal'; } else delete form.fatura;
     const novo = !form.id;
     if (novo) form.id = novoId();
     // mudou a data ou a regra de uma repetição que já tem lançamentos: vale só daqui pra frente
@@ -1280,9 +1442,38 @@ const ACOES = {
     fecharSheet();
   },
 
+  // importar fatura
+  marcarImport(d) { const l = importacao.linhas[d.i]; l.on = !l.on; const y = scrollY; render(); scrollTo(0, y); },
+  catImport(d) { sheetCategorias(importacao.linhas[d.i].cat, 'pegarCatImport', `data-i="${d.i}"`); },
+  pegarCatImport(d) { importacao.linhas[d.i].cat = d.id; const y = scrollY; fecharSheet(() => { render(); scrollTo(0, y); }); },
+  outroArquivo() { importacao = null; render(); },
+  concluirImport() {
+    const im = importacao;
+    const sel = im.linhas.filter(l => l.on);
+    if (!im.fatura) return erro('Escolha o mês da fatura.');
+    for (const l of sel) {
+      const ex = PES.dados.despesas.find(d => d.id === l.id);
+      salvar('despesas', { ...(ex || {}), id: l.id, grupoId: PESSOAL, tipo: 'despesa', descricao: l.titulo, valor: l.valor, categoria: l.cat,
+        data: l.data, fatura: im.fatura, pagoPor: cfg.me, divisao: 'pessoal',
+        obs: (ex && ex.obs) || `Fatura ${im.banco}`, regra: '', serieId: '', apagado: false });
+    }
+    importacao = null;
+    toast(`${sel.length} ${sel.length === 1 ? 'gasto importado' : 'gastos importados'}`);
+    voltar();
+  },
+
   // gráficos
   mesGrafico(d) { const y = scrollY; resumo.mes = d.mes; render(); scrollTo(0, y); },
   vistaGrupo(d) { grupoVista[d.grupo] = grupoVista[d.grupo] === 'relatorio' ? 'gastos' : 'relatorio'; render(); },
+  porPessoal(d) { pesVista.por = d.p; render(); },
+  faturaPessoal(d) { const y = scrollY; pesVista.fatura = d.mes; render(); scrollTo(0, y); },
+  verPessoal(d) {
+    grupoVista[PESSOAL] = 'relatorio';
+    pesVista.por = d.p;
+    if (d.f) pesVista.fatura = d.f;
+    else grupoMes[PESSOAL] = ymHoje();
+    render();
+  },
   mesGrupo(d) { const y = scrollY; grupoMes[d.grupo] = d.mes; render(); scrollTo(0, y); },
 
   // resumo

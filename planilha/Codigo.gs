@@ -13,13 +13,13 @@
  */
 
 // versão do script: o app usa para saber se a planilha já entende os recursos novos
-// (2 = gastos que se repetem: colunas regra e serieId)
-const VERSAO_SCRIPT = 2;
+// (2 = gastos que se repetem: colunas regra e serieId; 3 = coluna fatura, mês da fatura do cartão)
+const VERSAO_SCRIPT = 3;
 
 const TABELAS = {
   grupos: ['id', 'nome', 'criadoPor', 'criadoEm', 'atualizadoPor', 'atualizadoEm', 'apagado'],
   despesas: ['id', 'grupoId', 'tipo', 'descricao', 'valor', 'categoria', 'data', 'pagoPor', 'divisao', 'obs',
-    'criadoPor', 'criadoEm', 'atualizadoPor', 'atualizadoEm', 'apagado', 'regra', 'serieId'],
+    'criadoPor', 'criadoEm', 'atualizadoPor', 'atualizadoEm', 'apagado', 'regra', 'serieId', 'fatura'],
   config: ['chave', 'valor'],
 };
 

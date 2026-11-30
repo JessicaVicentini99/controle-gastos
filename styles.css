@@ -369,3 +369,32 @@ html.glass.claro {
 .como { font-size: 14px; color: var(--mt); }
 .como summary { cursor: pointer; color: var(--tx); font-weight: 600; padding: 4px 0; }
 .como ol { margin: 6px 0 0; padding-left: 20px; line-height: 1.5; }
+.hero-sub { display: flex; align-items: center; gap: 6px; font-size: 13px; opacity: .85; color: var(--on-grad); margin: -6px 4px 12px; }
+.hero-sub svg.i { width: 15px; height: 15px; }
+
+/* ---------- importar fatura */
+.opcao small { display: block; font-size: 12px; color: var(--mt); margin-top: 2px; }
+.imp-cab { display: flex; justify-content: space-between; align-items: baseline; }
+.imp-cab b { color: var(--tx); font-size: 15px; }
+.lista-imp { display: flex; flex-direction: column; gap: 6px; }
+.imp { display: flex; align-items: center; gap: 10px; background: var(--s1); border-radius: 14px; padding: 8px 12px 8px 8px; }
+.imp.off { opacity: .45; }
+.imp > b { font-size: 14px; white-space: nowrap; }
+.imp-chk { width: 26px; height: 26px; border-radius: 8px; border: 1.5px solid var(--mt); display: grid; place-items: center; flex: none; }
+.imp-chk.on { border: 0; background: var(--grad); color: var(--on-grad); }
+.imp-chk svg.i { width: 16px; height: 16px; }
+.imp-cat { width: 38px; height: 38px; border-radius: 11px; background: var(--s2); display: grid; place-items: center; flex: none; }
+.imp-cat svg.ci { width: 22px; height: 22px; }
+.imp-txt { flex: 1; min-width: 0; }
+.imp-txt .item-tit { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imp-txt .item-sub { font-size: 12px; }
+
+/* ---------- resumo de Meus gastos */
+.resumo-pes { margin: 12px 0 4px; }
+.resumo-pes .metrica { text-align: left; }
+.resumo-pes .metrica:active { background: var(--s2); }
+.resumo-pes .metrica b { font-size: 21px; display: block; }
+.resumo-pes .metrica .mt { font-size: 13px; }
+.segmento { display: flex; gap: 4px; margin: 12px 12px 0; background: var(--s1); border-radius: 999px; padding: 4px; }
+.segmento button { flex: 1; padding: 8px 10px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--mt); }
+.segmento button.on { background: var(--grad); color: var(--on-grad); }

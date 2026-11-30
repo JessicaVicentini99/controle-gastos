@@ -45,6 +45,8 @@ Cada um pode ter os próprios gastos pessoais, numa planilha **só sua**, separa
 3. Implantar → Nova implantação → App da Web, executar como você, acesso "Qualquer pessoa".
 4. No app: Ajustes → Planilha pessoal → cole o endereço e a chave.
 
+**Importar fatura:** em Meus gastos, "Importar fatura" lê o CSV do cartão (o do Nubank tem as colunas date, title e amount). Cada gasto fica com a data real da compra e com o mês da fatura na coluna `fatura`. Importar o mesmo arquivo de novo não duplica. A coluna `fatura` precisa do script na versão 3: cole o `Codigo.gs` novo e publique uma nova versão (Implantar → Gerenciar implantações → editar → Nova versão).
+
 O endereço e a chave da planilha pessoal ficam só no seu celular. Eles nunca vão no link de configuração, e o app se recusa a usar a planilha dos dois como pessoal. Antes de conectar, os gastos pessoais ficam guardados só no celular e são enviados quando você conectar.
 
 ## Testar no computador
