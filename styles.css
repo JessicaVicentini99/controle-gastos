@@ -10,7 +10,7 @@
   --tx: #F2F2F5;
   --mt: #9191A3;
   --pos: #6EE7B7;
-  --neg: #FF8F7A;
+  --neg: #FB7185;
   --perigo: #FF6B6B;
   --safe-b: env(safe-area-inset-bottom, 0px);
 }
@@ -309,7 +309,7 @@ html.claro {
   --tx: #3A2D4A;
   --mt: #9A8FA8;
   --pos: #0B9467;
-  --neg: #DC4E36;
+  --neg: #E11D48;
   --perigo: #D23F3F;
 }
 html.claro, .claro body { background: var(--bg); }
