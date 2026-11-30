@@ -353,3 +353,19 @@ html.glass.claro {
   box-shadow: 0 10px 30px -14px rgba(120, 40, 80, .18);
 }
 .glass.claro .item-ic, .glass.claro .cat-btn { background: rgba(255, 255, 255, .6); box-shadow: 0 4px 12px -6px rgba(120, 40, 80, .15); }
+
+/* ---------- gastos pessoais */
+.avatar svg.ci { width: 30px; height: 30px; color: var(--on-grad); }
+.linha-op .avatar svg.ci { width: 24px; height: 24px; }
+.card-pessoal .cg-saldo .mt { display: inline-flex; align-items: center; gap: 5px; }
+.card-pessoal .cg-saldo svg.i, .dica-op svg.i { width: 14px; height: 14px; }
+.dica-op { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.mes span { float: right; }
+.bloco h2 { display: flex; align-items: center; gap: 6px; }
+.bloco h2 svg.i { width: 17px; height: 17px; }
+.chip svg.i:first-child { width: 16px; height: 16px; }
+.aviso-btn { display: flex; gap: 10px; align-items: flex-start; text-align: left; margin: 4px 16px 8px; width: calc(100% - 32px); }
+.aviso-btn svg.i { flex: none; width: 18px; height: 18px; margin-top: 1px; }
+.como { font-size: 14px; color: var(--mt); }
+.como summary { cursor: pointer; color: var(--tx); font-weight: 600; padding: 4px 0; }
+.como ol { margin: 6px 0 0; padding-left: 20px; line-height: 1.5; }

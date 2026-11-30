@@ -36,6 +36,17 @@ Cada vez que chega a data, o app lança o gasto sozinho. Ao excluir, dá para es
 
 Precisa do `Codigo.gs` versão 2 ou mais nova na planilha (colunas `regra` e `serieId`).
 
+## Meus gastos (planilha pessoal)
+
+Cada um pode ter os próprios gastos pessoais, numa planilha **só sua**, separada da planilha dos dois:
+
+1. Na sua conta do Google, crie uma planilha nova (não use a compartilhada).
+2. Extensões → Apps Script: cole o mesmo `planilha/Codigo.gs`, salve e execute `configurar` para gerar a chave.
+3. Implantar → Nova implantação → App da Web, executar como você, acesso "Qualquer pessoa".
+4. No app: Ajustes → Planilha pessoal → cole o endereço e a chave.
+
+O endereço e a chave da planilha pessoal ficam só no seu celular. Eles nunca vão no link de configuração, e o app se recusa a usar a planilha dos dois como pessoal. Antes de conectar, os gastos pessoais ficam guardados só no celular e são enviados quando você conectar.
+
 ## Testar no computador
 
 ```

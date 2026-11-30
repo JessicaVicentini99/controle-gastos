@@ -97,6 +97,12 @@ let dados = lerJSON('cg-dados', { pessoas: { A: '', B: '' }, grupos: [], despesa
 let fila = lerJSON('cg-fila', []);       // alterações ainda não enviadas à planilha
 const persistir = () => { gravarJSON('cg-config', cfg); gravarJSON('cg-dados', dados); gravarJSON('cg-fila', fila); };
 
+// Gastos pessoais: outra planilha, só de quem usa este celular. O endereço e a chave dela
+// ficam só aqui (nunca vão no link de configuração) e esses gastos nunca entram na planilha dos dois.
+const PESSOAL = 'pessoal';                // grupoId dos gastos pessoais
+let pesCfg = lerJSON('cg-p-config', {});  // url, chave, versao, semeado
+const ehPessoal = d => !!d && d.grupoId === PESSOAL;
+
 const outro = p => (p === 'A' ? 'B' : 'A');
 const nome = p => dados.pessoas[p] || (p === 'A' ? 'Pessoa 1' : 'Pessoa 2');
 const ele = () => outro(cfg.me);
@@ -136,28 +142,56 @@ function textoSaldoCurto(s) {
 }
 
 // ---------------------------------------------------------------- gravação e sincronização
-function aplicar(tabela, reg) {
+// as duas "bases": a compartilhada (planilha dos dois) e a pessoal (planilha só sua)
+const sinc = { rodando: false, deNovo: false, erro: '' };
+const COMP = {
+  get dados() { return dados; }, set dados(v) { dados = v; },
+  get fila() { return fila; }, set fila(v) { fila = v; },
+  get url() { return cfg.url; },
+  sinc,
+  gruposOk: () => new Set(gruposAtivos().map(g => g.id)),
+  persistir: () => persistir(),
+  sincronizar: () => sincronizar(),
+};
+const PES = {
+  dados: lerJSON('cg-p-dados', { despesas: [] }),
+  fila: lerJSON('cg-p-fila', []),   // sem planilha pessoal, as alterações esperam aqui até conectar
+  get url() { return pesCfg.url; },
+  sinc: { rodando: false, deNovo: false, erro: '' },
+  gruposOk: () => new Set([PESSOAL]),
+  persistir() { gravarJSON('cg-p-config', pesCfg); gravarJSON('cg-p-dados', PES.dados); gravarJSON('cg-p-fila', PES.fila); },
+  sincronizar: () => sincronizarPessoal(),
+};
+const baseDe = d => (ehPessoal(d) ? PES : COMP);
+// base só no aparelho (demonstração)? A pessoal vale de verdade quando tem planilha, mesmo no modo demonstração.
+const soLocal = b => cfg.demo && !(b === PES && pesCfg.url);
+const acharDespesa = id => dados.despesas.find(d => d.id === id) || PES.dados.despesas.find(d => d.id === id);
+const gastosPessoais = () => PES.dados.despesas.filter(d => !d.apagado && ehPessoal(d));
+
+function aplicar(tabela, reg, b = COMP) {
   if (tabela === 'config') {
     if (reg.pessoaA != null) dados.pessoas.A = reg.pessoaA;
     if (reg.pessoaB != null) dados.pessoas.B = reg.pessoaB;
     return;
   }
-  const lista = dados[tabela];
+  const lista = b.dados[tabela];
   const i = lista.findIndex(x => x.id === reg.id);
   if (i >= 0) lista[i] = { ...lista[i], ...reg };
   else lista.push({ ...reg });
 }
 
+// gasto pessoal vai para a base pessoal; todo o resto, para a planilha dos dois
 function salvar(tabela, reg) {
+  const b = tabela === 'despesas' ? baseDe(reg) : COMP;
   const agora = agoraIso();
   if (!reg.criadoEm) { reg.criadoEm = agora; reg.criadoPor = cfg.me; }
   reg.atualizadoEm = agora;
   reg.atualizadoPor = cfg.me;
-  aplicar(tabela, reg);
-  if (!cfg.demo) fila.push({ tabela, registro: { ...reg } });
-  else gerarRepeticoes();
-  persistir();
-  sincronizar();
+  aplicar(tabela, reg, b);
+  if (!soLocal(b)) b.fila.push({ tabela, registro: { ...reg } });
+  if (soLocal(b) || b === PES) gerarRepeticoes(b);
+  b.persistir();
+  b.sincronizar();
 }
 
 function salvarNomes(a, b) {
@@ -234,18 +268,21 @@ function encerrarSerie(origem, data, incluirEsta) {
     r.fim = { tipo: 'data', data: incluirEsta ? somarData(data, 'dia', -1) : data };
     salvar('despesas', { ...origem, regra: JSON.stringify(r), apagado: origem.apagado || (incluirEsta && origem.data >= data) });
   }
-  dados.despesas
+  baseDe(origem).dados.despesas
     .filter(d => d.serieId === origem.id && !d.apagado && (incluirEsta ? d.data >= data : d.data > data))
     .forEach(d => salvar('despesas', { ...d, apagado: true }));
 }
-const origemDe = d => (d.serieId ? dados.despesas.find(x => x.id === d.serieId) : d.regra ? d : null);
+const origemDe = d => (d.serieId ? baseDe(d).dados.despesas.find(x => x.id === d.serieId) : d.regra ? d : null);
 
 // lança as vezes que já chegaram. Com planilha, só roda depois de sincronizar sem pendências,
 // para não recriar uma vez que o outro celular acabou de excluir.
-function gerarRepeticoes() {
-  if (!cfg.me || (!cfg.demo && (fila.length || sinc.erro))) return 0;
+function gerarRepeticoes(b = COMP) {
+  const local = soLocal(b);
+  if (!cfg.me || (!local && b.url && (b.fila.length || b.sinc.erro))) return 0;
+  if (!local && b === COMP && !b.url) return 0;
+  const { dados } = b;
   const hoje = hojeStr();
-  const gruposOk = new Set(gruposAtivos().map(g => g.id));
+  const gruposOk = b.gruposOk();
   const ids = new Set(dados.despesas.map(d => d.id));
   // última vez já lançada de cada série (mesmo as excluídas): se a regra ou a data mudar, não relança o passado
   const ultima = {};
@@ -260,17 +297,15 @@ function gerarRepeticoes() {
       const reg = { id, grupoId: o.grupoId, tipo: 'despesa', descricao: o.descricao, valor: o.valor, categoria: o.categoria, data: dt,
         pagoPor: o.pagoPor, divisao: o.divisao, obs: '', regra: '', serieId: o.id,
         criadoPor: o.criadoPor, criadoEm: ts, atualizadoPor: o.criadoPor, atualizadoEm: ts };
-      aplicar('despesas', reg);
-      if (!cfg.demo) fila.push({ tabela: 'despesas', registro: { ...reg } });
+      aplicar('despesas', reg, b);
+      if (!local) b.fila.push({ tabela: 'despesas', registro: { ...reg } });
       ids.add(id);
       novos++;
     }
   }
-  if (novos) persistir();
+  if (novos) b.persistir();
   return novos;
 }
-
-const sinc = { rodando: false, deNovo: false, erro: '' };
 
 async function sincronizar(avisar = false) {
   if (cfg.demo || !cfg.url) return false;
@@ -305,6 +340,40 @@ async function sincronizar(avisar = false) {
   return !sinc.erro;
 }
 
+// sincroniza a planilha pessoal (só deste celular)
+async function sincronizarPessoal(avisar = false) {
+  const s = PES.sinc;
+  if (!pesCfg.url) return false;
+  if (s.rodando) { s.deNovo = true; return false; }
+  s.rodando = true;
+  // na primeira vez só lê a planilha (sem enviar nada) para conferir que ela é mesmo pessoal
+  const enviando = pesCfg.verificada ? PES.fila.length : 0;
+  try {
+    const r = await fetch(pesCfg.url, { method: 'POST', body: JSON.stringify({ chave: pesCfg.chave, ops: PES.fila.slice(0, enviando) }) });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.erro === 'chave' ? 'Chave secreta errada' : (j.erro || 'Erro na planilha'));
+    // segurança: se for a planilha dos dois, não manda nada pessoal pra lá
+    const c = j.dados.config || {};
+    if ((j.dados.grupos || []).length || c.pessoaA || c.pessoaB) throw new Error('Essa é a planilha compartilhada. Use uma planilha só sua.');
+    if (!pesCfg.verificada) { pesCfg.verificada = true; if (PES.fila.length) s.deNovo = true; }
+    PES.fila = PES.fila.slice(enviando);
+    PES.dados = { despesas: (j.dados.despesas || []).filter(ehPessoal) };
+    for (const op of PES.fila) aplicar(op.tabela, op.registro, PES);
+    s.erro = '';
+    pesCfg.versao = j.versao || 1;
+    PES.persistir();
+    if (gerarRepeticoes(PES)) s.deNovo = true;
+    redesenharSePuder();
+  } catch (e) {
+    s.erro = !navigator.onLine ? 'Sem internet' : (e instanceof SyntaxError || e instanceof TypeError) ? 'Não consegui falar com a planilha pessoal' : e.message;
+    if (avisar) toast(s.erro);
+  } finally {
+    s.rodando = false;
+    if (s.deNovo) { s.deNovo = false; sincronizarPessoal(); }
+  }
+  return !s.erro;
+}
+
 function atualizarStatus() {
   const el = $('#status');
   if (el) {
@@ -316,7 +385,7 @@ function atualizarStatus() {
 
 function redesenharSePuder() {
   if (sheetEl || !pilha.length) return;
-  if (['inicio', 'grupo', 'atividade', 'resumo'].includes(topo().nome)) {
+  if (['inicio', 'grupo', 'pessoal', 'atividade', 'resumo'].includes(topo().nome)) {
     const y = scrollY;
     render();
     scrollTo(0, y);
@@ -423,6 +492,9 @@ function itemDespesa(d) {
       <div class="item-txt"><div class="item-tit">${esc(quem(d.pagoPor))} pagou ${cred === cfg.me ? 'você' : esc(nome(cred))}</div><div class="item-sub">Pagamento</div></div>
       <div class="item-val mt">acerto<b style="color:var(--tx)">${dinheiro(d.valor)}</b></div></button>`;
   }
+  if (ehPessoal(d)) return `<button class="item" data-acao="abrir" data-id="${d.id}">${data}<div class="item-ic">${cat(d.categoria).em}</div>
+    <div class="item-txt"><div class="item-tit">${esc(d.descricao)}</div><div class="item-sub">${d.regra || d.serieId ? ic('repetir') : ''}${esc(cat(d.categoria).nome)}</div></div>
+    <div class="item-val"><b style="color:var(--tx)">${dinheiro(d.valor)}</b></div></button>`;
   const meu = d.pagoPor === cfg.me;
   return `<button class="item" data-acao="abrir" data-id="${d.id}">${data}<div class="item-ic">${cat(d.categoria).em}</div>
     <div class="item-txt"><div class="item-tit">${esc(d.descricao)}</div><div class="item-sub">${d.regra || d.serieId ? ic('repetir') : ''}${meu ? 'Você' : esc(nome(d.pagoPor))} pagou ${dinheiro(d.valor)}</div></div>
@@ -527,12 +599,19 @@ const TELAS = {
           <div class="avatar grad">${esc(inicial(g.nome))}</div>
           <div class="cg-txt"><div class="cg-nome">${esc(g.nome)}</div><div class="cg-saldo">${textoSaldoCurto(saldo(g.id))}</div></div>
           ${ic('direita', 'mt')}</button>`).join('');
+      const doMes = gastosPessoais().filter(d => d.data.startsWith(ymHoje())).reduce((t, d) => t + d.valor, 0);
+      const meus = `<button class="card-grupo card-pessoal" data-acao="ir" data-tela="pessoal">
+          <div class="avatar grad">${catIc('pessoal')}</div>
+          <div class="cg-txt"><div class="cg-nome">Meus gastos</div><div class="cg-saldo"><span class="mt">${ic('cadeado')}Só você vê · ${dinheiro(doMes)} este mês</span></div></div>
+          ${ic('direita', 'mt')}</button>`;
       return `${topoRaiz('Conta Gastos')}
         ${gs.length ? `<section class="saldo-geral"><div class="rot">Saldo geral</div><div class="saldo-grande">${textoSaldo(saldo(null))}</div></section>` : ''}
         <div class="lista-grupos">${lista}</div>
         ${gs.length ? '' : '<p class="vazio">Crie o primeiro grupo para começar. Pode ser "Casa", "Rolês", "Viagem pra praia"…</p>'}
         <button class="btn-linha" data-acao="novoGrupo">${ic('mais')} Novo grupo</button>
-        ${gs.length ? `<button class="fab grad" data-acao="novaDespesa">${ic('recibo')}<span>Adicionar despesa</span></button>` : ''}
+        <div class="secao-tit">Pessoal</div>
+        <div class="lista-grupos">${meus}</div>
+        <button class="fab grad" data-acao="novaDespesa">${ic('recibo')}<span>Adicionar despesa</span></button>
         ${nav('inicio')}`;
     },
   },
@@ -580,31 +659,73 @@ const TELAS = {
     },
   },
 
+  // ---------- meus gastos (planilha pessoal, só deste celular)
+  pessoal: {
+    html() {
+      const lista = gastosPessoais().sort((a, b) => b.data.localeCompare(a.data) || String(b.criadoEm).localeCompare(String(a.criadoEm)));
+      let mesAtual = '';
+      const itens = lista.map(d => {
+        const ym = d.data.slice(0, 7);
+        const cab = ym !== mesAtual ? `<div class="mes">${mesLongo(ym)}<span>${dinheiro(lista.filter(x => x.data.startsWith(ym)).reduce((t, x) => t + x.valor, 0))}</span></div>` : '';
+        mesAtual = ym;
+        return cab + itemDespesa(d);
+      }).join('');
+      const relatorio = grupoVista[PESSOAL] === 'relatorio' && lista.length > 0;
+      let conteudo = itens || '<p class="vazio">Nenhum gasto pessoal ainda. Toque em "Adicionar gasto".</p>';
+      if (relatorio) {
+        const ultimo = lista[0].data.slice(0, 7);
+        const recente = mesesAte(ymHoje()).some(m => lista.some(d => d.data.startsWith(m)));
+        const meses = mesesAte(recente ? ymHoje() : ultimo);
+        if (!meses.includes(grupoMes[PESSOAL])) grupoMes[PESSOAL] = recente ? ymHoje() : ultimo;
+        const doMes = lista.filter(d => d.data.startsWith(grupoMes[PESSOAL]));
+        conteudo = cartaoGrafico(totaisPorMes(lista, meses), grupoMes[PESSOAL], 'mesGrupo', `data-grupo="${PESSOAL}"`)
+          + `<div class="secao-tit">Por categoria · ${mesLongo(grupoMes[PESSOAL])}</div>${barrasCategoria(doMes)}`;
+      }
+      const total = lista.filter(d => d.data.startsWith(ymHoje())).reduce((t, d) => t + d.valor, 0);
+      const aviso = cfg.demo || pesCfg.url ? (PES.sinc.erro ? `<p class="aviso">${esc(PES.sinc.erro)}${PES.fila.length ? ` · ${PES.fila.length} pendente${PES.fila.length > 1 ? 's' : ''}` : ''}</p>` : '')
+        : `<button class="aviso aviso-btn" data-acao="ir" data-tela="ajustes">${ic('cadeado')}<span>Estes gastos estão só neste celular. <b>Conecte sua planilha pessoal</b> para guardar com segurança.</span></button>`;
+      return `<div class="hero grad">
+          <div class="hero-top"><button class="icon-btn claro" data-acao="voltar" aria-label="Voltar">${ic('voltar')}</button>
+          <button class="icon-btn claro" data-acao="ir" data-tela="ajustes" aria-label="Ajustes">${ic('ajustes')}</button></div>
+          <h1 class="hero-nome">Meus gastos</h1>
+          <div class="pills">
+            <span class="pill">${ic('cadeado')}Só você vê</span>
+            ${lista.length ? `<button class="pill" data-acao="vistaGrupo" data-grupo="${PESSOAL}" aria-pressed="${relatorio}">${relatorio ? ic('lista') + 'Gastos' : ic('grafico') + 'Relatórios'}</button>` : ''}
+          </div>
+        </div>
+        <div class="saldo-grupo">Este mês <b class="gtext">${dinheiro(total)}</b></div>
+        ${aviso}
+        ${conteudo}
+        <button class="fab grad baixo" data-acao="novaDespesa" data-grupo="${PESSOAL}">${ic('recibo')}<span>Adicionar gasto</span></button>`;
+    },
+  },
+
   // ---------- nova despesa / editar despesa
   despesa: {
     html({ id, grupoId }) {
-      const ex = id && dados.despesas.find(d => d.id === id);
+      const ex = id && acharDespesa(id);
       form = ex ? { ...ex, regraObj: lerRegra(ex.regra) } : { tipo: 'despesa', grupoId, descricao: '', valor: 0, categoria: 'geral', data: hojeStr(), pagoPor: cfg.me, divisao: 'igual', obs: '', regraObj: null };
-      const g = grupoPorId(form.grupoId);
-      return `${topoTela(ex ? 'Editar despesa' : 'Nova despesa', `<button class="icon-btn acao" data-acao="salvarDespesa" aria-label="Salvar">${ic('check')}</button>`)}
+      const pes = ehPessoal(form);
+      return `${topoTela(ex ? (pes ? 'Editar gasto' : 'Editar despesa') : 'Nova despesa', `<button class="icon-btn acao" data-acao="salvarDespesa" aria-label="Salvar">${ic('check')}</button>`)}
         <div class="form">
-          <button class="chip" id="f-grupo" data-acao="escolherGrupo">Grupo: <b class="gtext">${esc(g ? g.nome : '?')}</b>${ic('baixo')}</button>
+          <button class="chip" id="f-grupo" data-acao="escolherGrupo">${chipGrupo()}</button>
           <div class="linha-desc">
             <button class="cat-btn" id="f-cat" data-acao="escolherCategoria" aria-label="Categoria">${cat(form.categoria).em}</button>
             <input id="f-desc" placeholder="Descrição (ex.: Rodízio)" value="${esc(form.descricao)}" maxlength="80" autocomplete="off" enterkeyhint="next">
           </div>
           <div class="cat-nome" id="f-cat-nome">${esc(cat(form.categoria).nome)} · toque no ícone para trocar</div>
           <label class="campo-valor"><span>R$</span><input id="f-valor" inputmode="numeric" placeholder="0,00" value="${form.valor ? valorCampo(form.valor) : ''}" autocomplete="off"></label>
-          <div class="rot" style="margin-top:4px">Como dividir?</div>
-          <div class="opcoes" id="f-opcoes">${opcoesDivisao()}</div>
-          <div class="previa" id="f-previa"></div>
+          <div id="f-dividir" ${pes ? 'hidden' : ''}>
+            <div class="rot" style="margin-top:4px">Como dividir?</div>
+            <div class="opcoes" id="f-opcoes">${opcoesDivisao()}</div>
+            <div class="previa" id="f-previa"></div></div>
           <label class="campo">Data<input type="date" id="f-data" value="${form.data}"></label>
           <div id="f-repetir-campo">${campoRepetir()}</div>
           <label class="campo">Observações<textarea id="f-obs" rows="2" placeholder="Opcional">${esc(form.obs)}</textarea></label>
           <p class="erro" id="f-erro"></p>
           <button class="btn grad" data-acao="salvarDespesa">${ic('check')} Salvar</button>
-          ${ex ? `<p class="meta">Adicionada por ${esc(quem(ex.criadoPor))} · ${quando(ex.criadoEm)}${ex.atualizadoEm !== ex.criadoEm ? `<br>Alterada por ${esc(quem(ex.atualizadoPor))} · ${quando(ex.atualizadoEm)}` : ''}</p>
-            <button class="btn perigo" data-acao="excluirDespesa">${ic('lixo')} Excluir despesa</button>` : ''}
+          ${ex && !pes ? `<p class="meta">Adicionada por ${esc(quem(ex.criadoPor))} · ${quando(ex.criadoEm)}${ex.atualizadoEm !== ex.criadoEm ? `<br>Alterada por ${esc(quem(ex.atualizadoPor))} · ${quando(ex.atualizadoEm)}` : ''}</p>
+            ` : ''}${ex ? `<button class="btn perigo" data-acao="excluirDespesa">${ic('lixo')} Excluir ${pes ? 'gasto' : 'despesa'}</button>` : ''}
         </div>`;
     },
     montar({ id }) {
@@ -751,12 +872,41 @@ const TELAS = {
           <input id="n-b" value="${esc(dados.pessoas.B)}" maxlength="30" aria-label="Nome da pessoa 2">
           <button class="btn sec" data-acao="salvarNomes">Salvar nomes</button></div>
         <div class="bloco"><h2>Planilha</h2>${conexao}</div>
+        <div class="bloco"><h2>${ic('cadeado')} Planilha pessoal</h2>${blocoPessoal()}</div>
         <p class="vazio" style="padding:8px">Conta Gastos ${VERSAO}</p>`;
     },
   },
 };
 
+// ---------- ajustes: planilha pessoal
+function blocoPessoal() {
+  if (pesCfg.url) {
+    const s = PES.sinc;
+    return `<p>${s.erro ? `⚠️ ${esc(s.erro)}` : 'Conectado à sua planilha pessoal.'}${PES.fila.length ? ` ${PES.fila.length} alteração(ões) esperando para enviar.` : ''}</p>
+      <div class="url">${esc(pesCfg.url)}</div>
+      <button class="btn sec" data-acao="syncPessoal">${ic('sync')} Sincronizar agora</button>
+      <p>Só este celular conhece essa planilha. Ela não vai no link que você manda para ${esc(nome(ele()))}.</p>
+      <button class="btn perigo" data-acao="desconectarPessoal">Desconectar planilha pessoal</button>`;
+  }
+  return `${cfg.demo ? '<p class="aviso">Modo demonstração: ao conectar, os gastos pessoais de exemplo saem deste aparelho e só os seus de verdade aparecem.</p>' : ''}<p>Seus gastos pessoais ficam numa planilha só sua, separada da dos dois. ${esc(nome(ele()))} não tem acesso a ela.${PES.fila.length ? ` <b>${PES.fila.length} alteração(ões) estão só neste celular</b> e vão para a planilha quando você conectar.` : ''}</p>
+    <details class="como"><summary>Como criar a planilha pessoal</summary><ol>
+      <li>Na sua conta do Google, crie uma planilha nova (não use a dos dois).</li>
+      <li>Extensões → Apps Script: cole o mesmo código da planilha compartilhada e salve.</li>
+      <li>Escolha a função <b>configurar</b>, clique em Executar e copie a chave que aparece no registro.</li>
+      <li>Implantar → Nova implantação → App da Web, executar como <b>você</b>, acesso <b>Qualquer pessoa</b>. Copie o endereço.</li>
+    </ol></details>
+    <label class="campo">Endereço do script<input id="p-url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
+    <label class="campo">Chave secreta<input id="p-chave" autocomplete="off"></label>
+    <p class="erro" id="p-erro"></p>
+    <button class="btn grad" id="p-conectar" data-acao="conectarPessoal">Conectar planilha pessoal</button>`;
+}
+
 // ---------------------------------------------------------------- ajudantes do formulário
+function chipGrupo() {
+  if (ehPessoal(form)) return `${ic('cadeado')}<b class="gtext">Meus gastos</b>${form.criadoEm ? '' : ic('baixo')}`;
+  const g = grupoPorId(form.grupoId);
+  return `Grupo: <b class="gtext">${esc(g ? g.nome : '?')}</b>${form.criadoEm ? '' : ic('baixo')}`;
+}
 function opcoesDivisao() {
   const o = nome(ele());
   const ops = [
@@ -794,7 +944,8 @@ const atualizarRepetir = () => { const el = $('#f-repetir-campo'); if (el) el.in
 const mesmaRegra = (a, b) => (!a && !b) || (!!a && !!b && a.freq === b.freq && a.intervalo === b.intervalo && a.fim.tipo === 'nunca' && b.fim.tipo === 'nunca');
 let opcoesRepeticao = [];
 function avisoPlanilhaAntiga() {
-  return !cfg.demo && (cfg.versaoPlanilha || 1) < 2
+  const versao = ehPessoal(form) ? (pesCfg.url ? pesCfg.versao || 2 : 2) : cfg.versaoPlanilha || 1;
+  return !cfg.demo && versao < 2
     ? '<p class="aviso">A planilha ainda não guarda repetições. Atualize o script dela (Implantar → Gerenciar implantações → Nova versão).</p>' : '';
 }
 function formRepeticaoPersonalizada() {
@@ -883,7 +1034,22 @@ function semearDemo() {
   });
 }
 
+function semearPessoal() {
+  const d = new Date();
+  const dia = n => { const x = new Date(d); x.setDate(d.getDate() - n); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; };
+  const ex = [['Academia', 11990, 'esportes', 3], ['Livro', 5490, 'educacao', 5], ['Cabeleireiro', 8000, 'beleza', 9], ['Tênis novo', 29990, 'roupas', 20],
+    ['Farmácia', 3870, 'saude', 38], ['Presente da mãe', 15000, 'presentes', 45], ['Academia', 11990, 'esportes', 64], ['Curso online', 19700, 'educacao', 80]];
+  PES.dados.despesas = ex.map(([descricao, valor, categoria, n]) => {
+    const quando = new Date(Date.now() - n * 864e5).toISOString();
+    return { id: novoId(), grupoId: PESSOAL, tipo: 'despesa', descricao, valor, categoria, data: dia(n), pagoPor: cfg.me, divisao: 'pessoal', obs: '', criadoPor: cfg.me, criadoEm: quando, atualizadoPor: cfg.me, atualizadoEm: quando };
+  });
+  pesCfg.semeado = true;
+  PES.persistir();
+}
+
 function zerarAparelho() {
+  // os gastos pessoais de demonstração também saem; os de verdade ficam (são só deste celular)
+  if (cfg.demo && !pesCfg.url) { pesCfg = {}; PES.dados = { despesas: [] }; PES.fila = []; PES.persistir(); }
   const tema = cfg.tema;
   cfg = { tema };
   dados = { pessoas: { A: '', B: '' }, grupos: [], despesas: [] };
@@ -921,7 +1087,7 @@ const ACOES = {
     if (!a || !b) return erro('Preencha os dois nomes.');
     cfg.me = 'A';
     dados.pessoas = { A: a, B: b };
-    if (cfg.demo) semearDemo();
+    if (cfg.demo) { semearDemo(); semearPessoal(); }
     else fila.push({ tabela: 'config', registro: { pessoaA: a, pessoaB: b } });
     concluirSetup();
   },
@@ -970,12 +1136,12 @@ const ACOES = {
   // despesas
   novaDespesa(d) {
     const gs = gruposAtivos();
-    if (!gs.length) return ACOES.novoGrupo();
-    const gid = d.grupo || (gs.some(g => g.id === cfg.ultimoGrupo) ? cfg.ultimoGrupo : gs[0].id);
+    if (!gs.length && d.grupo !== PESSOAL) return ACOES.novoGrupo();
+    const gid = d.grupo || (cfg.ultimoGrupo === PESSOAL || gs.some(g => g.id === cfg.ultimoGrupo) ? cfg.ultimoGrupo : gs[0].id);
     ir('despesa', { grupoId: gid });
   },
   abrir(d) {
-    const x = dados.despesas.find(e => e.id === d.id);
+    const x = acharDespesa(d.id);
     if (!x) return;
     if (x.tipo === 'pagamento') ir('quitar', { id: x.id });
     else ir('despesa', { id: x.id });
@@ -986,11 +1152,15 @@ const ACOES = {
     atualizarPrevia();
   },
   escolherGrupo() {
-    abrirSheet('Escolher grupo', gruposAtivos().map(g => `<button class="linha-op ${g.id === form.grupoId ? 'on' : ''}" data-acao="pegarGrupo" data-id="${g.id}"><span class="avatar grad">${esc(inicial(g.nome))}</span>${esc(g.nome)}</button>`).join(''));
+    // um gasto já salvo não muda de planilha (a pessoal e a dos dois são separadas)
+    if (form.criadoEm) return;
+    abrirSheet('Escolher grupo', gruposAtivos().map(g => `<button class="linha-op ${g.id === form.grupoId ? 'on' : ''}" data-acao="pegarGrupo" data-id="${g.id}"><span class="avatar grad">${esc(inicial(g.nome))}</span>${esc(g.nome)}</button>`).join('')
+      + `<div class="rot">Pessoal</div><button class="linha-op ${ehPessoal(form) ? 'on' : ''}" data-acao="pegarGrupo" data-id="${PESSOAL}"><span class="avatar grad">${catIc('pessoal')}</span>Meus gastos<span class="mt dica-op">${ic('cadeado')}só você vê</span></button>`);
   },
   pegarGrupo(d) {
     form.grupoId = d.id;
-    $('#f-grupo b').textContent = grupoPorId(d.id).nome;
+    $('#f-grupo').innerHTML = chipGrupo();
+    $('#f-dividir').hidden = ehPessoal(form);
     fecharSheet();
   },
   escolherCategoria() {
@@ -1007,12 +1177,15 @@ const ACOES = {
     form.descricao = form.descricao.trim();
     if (!form.descricao) { erro('Escreva uma descrição.'); $('#f-desc').focus(); return; }
     if (!(form.valor > 0)) { erro('Coloque o valor.'); $('#f-valor').focus(); return; }
-    if (!grupoPorId(form.grupoId)) { erro('Escolha um grupo.'); return; }
+    const pes = ehPessoal(form);
+    if (!pes && !grupoPorId(form.grupoId)) { erro('Escolha um grupo.'); return; }
+    if (pes) { form.pagoPor = cfg.me; form.divisao = 'pessoal'; }
     const novo = !form.id;
     if (novo) form.id = novoId();
     // mudou a data ou a regra de uma repetição que já tem lançamentos: vale só daqui pra frente
-    const antes = !novo && dados.despesas.find(d => d.id === form.id);
-    if (antes && antes.regra && form.regraObj && dados.despesas.some(d => d.serieId === form.id)) {
+    const ds = baseDe(form).dados.despesas;
+    const antes = !novo && ds.find(d => d.id === form.id);
+    if (antes && antes.regra && form.regraObj && ds.some(d => d.serieId === form.id)) {
       const ra = lerRegra(antes.regra);
       if (antes.data !== form.data || !ra || ra.freq !== form.regraObj.freq || ra.intervalo !== form.regraObj.intervalo) form.regraObj.desde = hojeStr();
       else if (ra.desde) form.regraObj.desde = ra.desde;
@@ -1022,7 +1195,7 @@ const ACOES = {
     salvar('despesas', reg);
     cfg.ultimoGrupo = form.grupoId;
     persistir();
-    toast(novo ? 'Despesa adicionada' : 'Despesa salva');
+    toast(pes ? (novo ? 'Gasto adicionado' : 'Gasto salvo') : novo ? 'Despesa adicionada' : 'Despesa salva');
     voltar();
   },
   salvarPagamento() {
@@ -1035,11 +1208,12 @@ const ACOES = {
   },
   async excluirDespesa() {
     const pag = form.tipo === 'pagamento';
-    const orig = dados.despesas.find(d => d.id === form.id);
+    const orig = acharDespesa(form.id);
     const origem = !pag && origemDe(orig);
+    const recalc = ehPessoal(orig) ? '' : ' O saldo do grupo será recalculado.';
     if (origem) {
       // gasto que se repete: igual à agenda do Google
-      const op = await perguntar(`Excluir "${form.descricao}"?`, 'Este gasto se repete. O saldo do grupo será recalculado.', ['Só esta', 'Esta e as próximas']);
+      const op = await perguntar(`Excluir "${form.descricao}"?`, `Este gasto se repete.${recalc}`, ['Só esta', 'Esta e as próximas']);
       if (op === null) return;
       if (op === 0) salvar('despesas', { ...orig, apagado: true });
       else encerrarSerie(origem, orig.data, true);
@@ -1047,15 +1221,15 @@ const ACOES = {
       voltar();
       return;
     }
-    if (!await confirmar(pag ? 'Excluir este pagamento?' : `Excluir "${form.descricao}"?`, 'O saldo do grupo será recalculado.', 'Excluir')) return;
+    if (!await confirmar(pag ? 'Excluir este pagamento?' : `Excluir "${form.descricao}"?`, recalc.trim() || 'Ele sai dos seus gastos pessoais.', 'Excluir')) return;
     salvar('despesas', { ...orig, apagado: true });
-    toast(pag ? 'Pagamento excluído' : 'Despesa excluída');
+    toast(pag ? 'Pagamento excluído' : ehPessoal(orig) ? 'Gasto excluído' : 'Despesa excluída');
     voltar();
   },
   async pararRepeticao() {
     const origem = origemDe(form);
     if (!origem) return;
-    const depois = dados.despesas.filter(d => d.serieId === origem.id && !d.apagado && d.data > form.data).length;
+    const depois = baseDe(origem).dados.despesas.filter(d => d.serieId === origem.id && !d.apagado && d.data > form.data).length;
     const msg = `Esta continua, mas as próximas não serão mais lançadas.${depois ? `\n\nTambém vou excluir ${depois} lançamento${depois > 1 ? 's' : ''} depois desta data.` : ''}`;
     if (!await confirmar('Parar de repetir?', msg, 'Parar de repetir')) return;
     encerrarSerie(origem, form.data, false);
@@ -1148,6 +1322,45 @@ const ACOES = {
     pilha = [{ nome: 'setup', params: {} }];
     render();
   },
+  syncPessoal: () => sincronizarPessoal(true).then(ok => { if (ok) toast('Tudo sincronizado'); if (topo().nome === 'ajustes') render(); }),
+  async conectarPessoal() {
+    const e = msg => { $('#p-erro').textContent = msg; };
+    const url = $('#p-url').value.trim();
+    const chave = $('#p-chave').value.trim();
+    if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) return e('Esse endereço não parece ser de um script do Google. Ele começa com https://script.google.com/');
+    if (!chave) return e('Falta a chave secreta.');
+    if (url === cfg.url) return e('Esse é o endereço da planilha dos dois. Use uma planilha só sua.');
+    // no modo demonstração, os gastos de exemplo não vão para a planilha de verdade
+    const antes = cfg.demo && { dados: PES.dados, fila: PES.fila };
+    if (antes) { PES.dados = { despesas: [] }; PES.fila = []; }
+    Object.assign(pesCfg, { url, chave, verificada: false });
+    PES.persistir();
+    const b = $('#p-conectar');
+    b.disabled = true; b.textContent = 'Conectando…';
+    const ok = await sincronizarPessoal();
+    if (!ok) {
+      const msg = PES.sinc.erro;
+      delete pesCfg.url; delete pesCfg.chave; PES.sinc.erro = '';
+      if (antes) { PES.dados = antes.dados; PES.fila = antes.fila; }
+      PES.persistir();
+      b.disabled = false; b.textContent = 'Conectar planilha pessoal';
+      return e(msg);
+    }
+    // espera enviar o que estava só no celular antes de mostrar
+    while (PES.sinc.rodando) await new Promise(r => setTimeout(r, 100));
+    toast('Planilha pessoal conectada');
+    render();
+  },
+  async desconectarPessoal() {
+    const pend = PES.fila.length ? `\n\n${PES.fila.length} alteração(ões) ainda não foram enviadas e serão perdidas.` : '';
+    if (!await confirmar('Desconectar a planilha pessoal?', `Os gastos continuam na sua planilha. Neste celular, "Meus gastos" fica vazio até você conectar de novo.${pend}`, 'Desconectar')) return;
+    pesCfg = {};
+    PES.dados = { despesas: [] };
+    PES.fila = [];
+    PES.sinc.erro = '';
+    PES.persistir();
+    render();
+  },
   async sairDemo() {
     if (!await confirmar('Conectar a uma planilha', 'Os gastos de demonstração serão apagados deste aparelho.', 'Continuar')) return;
     zerarAparelho();
@@ -1177,17 +1390,22 @@ function iniciar() {
 
   if (!cfg.me) { etapa = veioDeLink ? 'conectar' : 'inicio'; pilha = [{ nome: 'setup', params: {} }]; }
   else pilha = [{ nome: 'inicio', params: {} }];
+  if (cfg.demo && cfg.me && !pesCfg.semeado && !PES.dados.despesas.length) semearPessoal();
   if (cfg.demo) gerarRepeticoes();
+  if (cfg.me) gerarRepeticoes(PES);
   render();
   sincronizar();
+  sincronizarPessoal();
 
-  setInterval(() => { if (document.visibilityState === 'visible') sincronizar(); }, 30000);
+  const sincTudo = () => { sincronizar(); sincronizarPessoal(); };
+  setInterval(() => { if (document.visibilityState === 'visible') sincTudo(); }, 30000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     if (cfg.demo && gerarRepeticoes()) redesenharSePuder();
-    sincronizar();
+    if (cfg.me && gerarRepeticoes(PES)) redesenharSePuder();
+    sincTudo();
   });
-  addEventListener('online', () => sincronizar());
+  addEventListener('online', sincTudo);
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
