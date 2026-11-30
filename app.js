@@ -319,6 +319,46 @@ function itemDespesa(d) {
     <div class="item-val ${meu ? 'pos' : 'neg'}">${meu ? 'te devem' : 'você deve'}<b>${dinheiro(parteDoOutro(d))}</b></div></button>`;
 }
 
+// ---------------------------------------------------------------- gráfico de gastos por mês
+const ymHoje = () => hojeStr().slice(0, 7);
+function mesesAte(fimYm, n = 6) {
+  const [y, m] = fimYm.split('-').map(Number);
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) { const x = new Date(y, m - 1 - i, 1); out.push(`${x.getFullYear()}-${pad(x.getMonth() + 1)}`); }
+  return out;
+}
+function totaisPorMes(ds, meses) {
+  const t = Object.fromEntries(meses.map(m => [m, 0]));
+  ds.forEach(d => { const k = d.data.slice(0, 7); if (d.tipo !== 'pagamento' && k in t) t[k] += d.valor; });
+  return meses.map(m => [m, t[m]]);
+}
+const dinheiroCurto = c => {
+  const r = c / 100;
+  return r >= 1000 ? `R$ ${(r / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : `R$ ${Math.round(r).toLocaleString('pt-BR')}`;
+};
+const mesAbrev = ym => MESES[+ym.slice(5) - 1];
+// barras: o mês selecionado fica destacado e com o valor em cima; tocar numa barra chama `acao`
+function graficoMeses(pts, selYm, acao, extra = '') {
+  const max = Math.max(...pts.map(p => p[1]), 1);
+  return `<div class="gf-barras" role="group" aria-label="Gastos por mês">${pts.map(([m, v]) => {
+    const h = v ? Math.max(3, Math.round(v / max * 100)) : 0;
+    const sel = m === selYm;
+    return `<button class="gf-col ${sel ? 'sel' : ''}" data-acao="${acao}" data-mes="${m}" ${extra} title="${mesLongo(m)}: ${dinheiro(v)}" aria-label="${mesLongo(m)}: ${dinheiro(v)}" aria-pressed="${sel}">
+      <span class="gf-val">${sel && v ? dinheiroCurto(v) : ''}</span>
+      <span class="gf-area"><span class="gf-barra" style="height:${h}%"></span></span>
+      <span class="gf-mes">${mesAbrev(m)}</span></button>`;
+  }).join('')}</div>`;
+}
+function cartaoGrafico(pts, selYm, acao, extra = '') {
+  const media = Math.round(pts.reduce((s, p) => s + p[1], 0) / pts.length);
+  const sel = pts.find(p => p[0] === selYm);
+  return `<section class="card-graf">
+    <div class="cgf-cab"><span>Gastos por mês</span><span class="mt">média ${dinheiro(media)}</span></div>
+    <div class="cgf-sel">${mesLongo(selYm)}: <b>${dinheiro(sel ? sel[1] : 0)}</b></div>
+    ${graficoMeses(pts, selYm, acao, extra)}</section>`;
+}
+const grupoMes = {};          // mês selecionado no gráfico de cada grupo
+
 // ---------------------------------------------------------------- telas
 let form = null;              // formulário aberto (despesa ou pagamento)
 let etapa = 'inicio';         // etapa da configuração inicial
@@ -389,6 +429,17 @@ const TELAS = {
         mesAtual = ym;
         return cab + itemDespesa(d);
       }).join('');
+      // gráfico do grupo: últimos 6 meses até hoje; se o grupo não teve gastos nesse período
+      // (uma viagem antiga, por exemplo), a janela termina no último mês com gasto
+      let grafico = '';
+      const gastos = lista.filter(d => d.tipo !== 'pagamento');
+      if (gastos.length) {
+        const ultimo = gastos[0].data.slice(0, 7);
+        const recente = mesesAte(ymHoje()).some(m => gastos.some(d => d.data.startsWith(m)));
+        const meses = mesesAte(recente ? ymHoje() : ultimo);
+        if (!meses.includes(grupoMes[id])) grupoMes[id] = recente ? ymHoje() : ultimo;
+        grafico = cartaoGrafico(totaisPorMes(gastos, meses), grupoMes[id], 'mesGrupo', `data-grupo="${id}"`);
+      }
       return `<div class="hero grad">
           <div class="hero-top"><button class="icon-btn claro" data-acao="voltar" aria-label="Voltar">${ic('voltar')}</button>
           <button class="icon-btn claro" data-acao="editarGrupo" data-id="${id}" aria-label="Editar grupo">${ic('editar')}</button></div>
@@ -396,6 +447,7 @@ const TELAS = {
           <div class="hero-saldo">${textoSaldo(s, false)}</div>
           ${s !== 0 ? `<button class="pill" data-acao="ir" data-tela="quitar" data-grupo="${id}">Quitar contas</button>` : ''}
         </div>
+        ${grafico}
         ${itens || '<p class="vazio">Nenhuma despesa ainda. Toque em "Adicionar despesa".</p>'}
         <button class="fab grad baixo" data-acao="novaDespesa" data-grupo="${id}">${ic('recibo')}<span>Adicionar despesa</span></button>`;
     },
@@ -523,12 +575,17 @@ const TELAS = {
       ds.forEach(d => { porCat[d.categoria] = (porCat[d.categoria] || 0) + d.valor; });
       const cats = Object.entries(porCat).sort((a, b) => b[1] - a[1]);
       const max = cats.length ? cats[0][1] : 1;
+      // gráfico: últimos 6 meses até hoje; se o mês escolhido estiver fora, a janela vai até ele
+      const fim = mesesAte(ymHoje()).includes(resumo.mes) ? ymHoje() : resumo.mes;
+      const doFiltro = despesasAtivas().filter(d => resumo.grupo === 'todos' || d.grupoId === resumo.grupo);
+      const grafico = cartaoGrafico(totaisPorMes(doFiltro, mesesAte(fim)), resumo.mes, 'mesGrafico');
       return `${topoRaiz('Resumo')}
         <div class="mes-nav"><button class="icon-btn" data-acao="mes" data-delta="-1" aria-label="Mês anterior">${ic('voltar')}</button>
           <b>${mesLongo(resumo.mes)}</b>
           <button class="icon-btn" data-acao="mes" data-delta="1" aria-label="Próximo mês">${ic('direita')}</button></div>
         <div class="filtro"><select id="r-grupo" aria-label="Grupo"><option value="todos">Todos os grupos</option>
           ${gs.map(g => `<option value="${g.id}" ${resumo.grupo === g.id ? 'selected' : ''}>${esc(g.nome)}</option>`).join('')}</select></div>
+        ${grafico}
         <div class="metricas">
           <div class="metrica destaque"><div class="rot">Total gasto juntos</div><b class="gtext">${dinheiro(total)}</b></div>
           <div class="metrica"><div class="rot">Sua parte</div><b>${dinheiro(soma(minhaParte))}</b></div>
@@ -626,6 +683,12 @@ function semearDemo() {
     [g1, 'Lanche', 1990, 'lanche', 5, 'B', 'total'],
     [g1, 'Uber pra casa', 3240, 'uber', 6, 'B', 'igual'],
     [g1, 'Saquê', 8800, 'bebidas', 7, 'A', 'igual'],
+    [g1, 'Mercado', 18750, 'mercado', 34, 'B', 'igual'],
+    [g1, 'Pizza', 9800, 'delivery', 40, 'A', 'igual'],
+    [g1, 'Cinema', 7600, 'cinema', 66, 'A', 'igual'],
+    [g1, 'Mercado do mês', 31200, 'mercado', 72, 'B', 'igual'],
+    [g1, 'Jantar fora', 15400, 'restaurante', 101, 'A', 'igual'],
+    [g1, 'Farmácia', 4500, 'saude', 130, 'B', 'total'],
     [g2, 'Hotel', 48000, 'hotel', 12, 'A', 'igual'],
     [g2, 'Gasolina', 22000, 'combustivel', 13, 'B', 'igual'],
   ];
@@ -784,6 +847,10 @@ const ACOES = {
     toast(pag ? 'Pagamento excluído' : 'Despesa excluída');
     voltar();
   },
+
+  // gráficos
+  mesGrafico(d) { const y = scrollY; resumo.mes = d.mes; render(); scrollTo(0, y); },
+  mesGrupo(d) { const y = scrollY; grupoMes[d.grupo] = d.mes; render(); scrollTo(0, y); },
 
   // resumo
   mes(d) {
